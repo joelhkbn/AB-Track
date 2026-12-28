@@ -1,48 +1,57 @@
 # AB Track 0.8.3
 
-AB Track itu aplikasi Windows buat ngikutin pembicara atau WL (pemimpin pujian) lewat gambar kamera yang diambil dari OBS Studio. Operator pilih orangnya di Preview, terus aplikasi yang jaga framing kamera. Pindah scene tetap di tangan operator.
+Kalau WL jalan dari ujung ke ujung panggung, kamu bisa pilih orangnya sekali dan biarkan AB Track menggeser bingkai di OBS. Kamu tetap pegang kendali atas pergantian scene.
 
-![Tampilan AB Track mode Demo offline](docs/demo.png)
-
-Baru pertama kali? Baca [Baca-Dulu.txt](Baca-Dulu.txt) dulu. Istilah-istilah proyek ada di [ubiquitous_language.md](ubiquitous_language.md).
-
-## Jalankan di Windows
-
-Nggak perlu install apa-apa selain .NET Framework 4.x yang sudah ada di Windows. Nggak ada NuGet.
-
-1. Jalankan `Build.cmd` dari Command Prompt di folder repo. Nanti muncul lokasi EXE-nya: `bin\` atau `D:\Codex\Build\OBS-CunTrack\0.8.3\Release\AnyCPU\` kalau folder `D:\Codex` ada.
-2. Buka `AB-Track-0.8.3.exe`. Aplikasi langsung masuk mode Demo offline, jadi bisa dicoba tanpa OBS. Buat paket portabel, taruh EXE, `Mulai-AB-Track.cmd`, dan `Baca-Dulu.txt` dalam satu folder.
-3. Mau tes? Jalankan `Build.cmd test` di desktop Windows (tutup dulu EXE-nya). Ini ngejalanin tes UI, demo, WebSocket simulasi, tes WL, dan tes kualitas tracking.
-
-OBS cuma dipakai pas gladi. Nama scene-nya harus `CunTrack - Frame`. Jangan buka dua versi aplikasi buat kamera yang sama.
-
-## Tampilan
-
-| Demo offline | Lagi nyambung OBS |
+| WL terkunci di Demo offline | Setelan di jendela 520 × 600 |
 | --- | --- |
-| ![Demo offline](docs/demo.png) | ![Live OBS](docs/live-obs.png) |
+| ![Figur hijau di belakang mimbar dan batas bingkai tayang](docs/demo.png) | ![Slider durasi dan angka yang bisa diketik di Setelan](docs/setelan.png) |
 
-## Status: kunci WL
+## Coba dulu tanpa OBS
 
-Yang dulu belum selesai: waktu WL muter badan atau lewat di depan singer lain yang bajunya sama, kotak pelacak lepas atau pindah orang. Sekarang sudah diperbaiki di `Tracking.cs`:
+1. Ekstrak paket portabel dan buka **AB-Track-0.8.3.exe**. Aplikasi langsung masuk **Demo offline**.
+2. Tunggu figur hijau agak jauh dari figur ungu. Tarik kotak rapat dari kepala sampai dada, termasuk selempangnya. Klik **Kunci pilihan**.
+3. Perhatikan garis putih putus-putus. Itu batas gambar yang akan tayang. Geser **Zoom** kalau badan terlalu banyak terpotong. Coba 1,30× kalau mau mimbar ikut masuk.
+4. Biarkan figur hijau lewat di belakang mimbar. Saat dia hilang, lihat status di atas Preview. Ketika dia kembali, angka **1/2** berarti aplikasi sudah melihat satu kandidat dan menunggu satu gambar lagi sebelum mengikuti.
 
-- `FollowTurn` nyari semua lebar dari 50% lebar depan sampai lebar kotak sekarang (bisa sampai 135% kalau siluetnya menyempit), lalu milih kandidat pakai skor gabungan kualitas + bagian tubuh.
-- Kandidat yang gerak searah lintasan (`alongPath`) diterima kalau warna dan minimal 2 dari 3 bagian tubuh masih cocok; ada cek rival juga.
-- `Tick` nerima kandidat `consistentWalk` dan pakai ambang `good` khusus `localMatch`.
+**Mau ambil alih?** Klik **Tahan** atau tekan **Spasi** saat AB Track aktif. **Lebar** mengembalikan gambar penuh. Untuk mulai lagi, pilih orangnya lalu klik **Kunci pilihan**.
 
-Hasil di simulasi: WL diikuti 46/46 frame ke kiri dan kanan di kecepatan 3, 4, 5, dan 6 piksel/frame, termasuk pas muter badan dan lewat singer berseragam. `WorshipChecks.cs` sekarang pakai ambang yang sama buat semua variasi (`tracked >= 43/46`, `wrong == 0`, `end == TRACKING`), plus 11 tes tambahan: WL diam muter badan, singer mirip lewat, nyilang, dan jalan 34-40 px di depan WL. `Build.cmd test` juga sudah ikut jalanin `WorshipChecks`.
+## Kalau panggung ramai
 
-Kalau target hilang (HOLD/LOST), pelacak tetap nyimpen data penampilan target dari template `anchor` (warna, baju, bentuk tubuh). Waktu orang yang sama muncul lagi — dari sisi mana pun — pelacak nyari ulang di seluruh frame pakai ambang ketat (Q/A/C tinggi, 3 bagian tubuh cocok, nggak ambigu), lalu ngunci ulang orang itu setelah 2 frame. Orang lain yang mirip (beda baju/warna) nggak dikunci ulang; kalau ada kandidat mirip yang bikin ragu, pelacak tetap HOLD dan nggak re-identify. Di quality suite, `occlude30` dan `exit` sekarang pulih ke orang yang sama, sedangkan `replace_similar` dan `partial_replace` tetap nggak salah target.
+| Status | Yang terjadi |
+| --- | --- |
+| Mengikuti · TRACKING | Bingkai mengikuti WL. Saat WL berputar, lebar kotak bisa ikut menyempit. |
+| Sinyal lemah · DEGRADED | Sebagian pola masih cocok. Gerakan lebih hati-hati. |
+| Menunggu · HOLD | Bingkai berhenti di posisi terakhir. Pelacak mencari pola awal di seluruh gambar. |
+| Target hilang · LOST | Bingkai kembali lebar. Pelacak tetap bisa menemukan WL di sisi lain panggung. |
+| Dua target mirip | Kunci ulang otomatis diblokir. Tunggu sampai WL terlihat jelas, lalu pilih ulang secara manual. |
 
-Demo offline sekarang nunjukin WL jalan ke belakang mimbar dan kepotong (mimbar digambar di depan figur), terus menghilang sekitar 2 detik dan muncul lagi. `WorshipChecks.cs` nambah uji `DemoPulpit`: WL tetap diikuti 284/285 frame, `wrong=0`, dan terkunci lagi setelah muncul. Ada juga `ReappearOtherSide`: WL yang muncul lagi dari sisi lain frame langsung dikunci ulang.
+Klik roda gigi untuk membuka **Setelan**. Geser **Tahan (dtk)** dari **0,75 sampai 10 detik**, atau ketik angka persis di sebelahnya. Bawaan **2,40 detik**. Kalau disetel 6 detik, bingkai masih menunggu di detik keempat dan mulai kembali lebar di detik keenam.
 
-Setelan **Tahan (dtk)** sekarang bisa diatur 0,75-10 detik (sebelumnya mentok 3 detik di UI dan di clamp tracker). Uji `LongHold`: dengan Tahan 6 detik, target yang hilang 4 detik masih HOLD dan pulih, sedangkan yang hilang 7 detik tetap LOST.
+AB Track mencocokkan warna, bentuk, dan pola pakaian. Dua orang yang tampak identik bisa tertukar, terutama kalau cuma satu yang terlihat. Pantau Preview dan siapkan scene **Wide Manual**. Kalau ragu, tekan **Tahan**.
 
-Yang masih perlu dicek: gladi pakai kamera ibadah asli. Uji simulasi itu siluetnya menyempit horizontal (termasuk kepala), sedangkan putaran badan asli nggak mengecilkan kepala. Jadi hasil gladi tetap acuan utama.
+## Pas gladi dengan OBS
 
-Batasan yang diketahui: kalau WL ketutup pas banget ada singer lain yang nyaris identik berdiri di posisi prediksi (misalnya singer diam di sebelah WL pas WL lewat), pelacak masih bisa pindah ke singer itu sebelum sempat LOST. Ini perilaku lama, bukan regresi dari perbaikan ini; tes `hidden WL + decoy` kecepatan 3 masih salah target, sedangkan kecepatan 4-6 sudah benar LOST. Karena re-identifikasi sekarang jalan di seluruh frame, orang lain yang tampilannya identik juga bisa dikunci ulang setelah konfirmasi 2 frame (uji Safety: HOLD dulu di tick pertama, lalu dikunci ulang). Jangan diakalin dengan nurunin ambang; butuh model penampilan yang lebih kuat (wajah/badge) atau riwayat gerak.
+- Pakai satu aplikasi pengontrol kamera saja. Pertahankan nama scene `CunTrack - Frame` dan sumber kamera yang sudah berfungsi.
+- Aktifkan WebSocket lokal di OBS. Klik **Koneksi OBS**, masukkan port dan password WebSocket, lalu klik **Hubungkan**. Pilih kamera asli kalau diminta. **OBS Terdeteksi** hanya menandakan OBS sedang berjalan.
+- Mulai dengan **320 standar** untuk Preview sampai 960 piksel. Coba **480 detail** untuk Preview sampai 1280 piksel kalau komputer kuat. Resolusi siaran OBS tetap.
+- Minta WL menoleh, jalan melewati singer, lalu keluar dan masuk dari sisi lain. Cek siapa yang diikuti dan coba ambil alih sebelum siaran.
 
-Trade-off perbaikan: gate `alongPath` nerima kandidat dengan kualitas lebih rendah (Q>=.60, A>=.58) pas siluet menyempit dan gerak searah lintasan, dan `abrupt` ditekan pas `localMatch && consistentWalk`. Mitigasinya: cek rival, `C>=.70` di `good`, dan `C>=.74` di `FollowTurn`. Pencarian ulang di LOST (scan seluruh frame) nambah sekitar 6-8 ms per tick selama LOST, masih jauh di bawah periode 125 ms.
+Panduan lengkap ada di [Baca-Dulu.txt](Baca-Dulu.txt). Lihat juga [istilah proyek](ubiquitous_language.md).
+
+## Build dan tes
+
+Di Windows dengan .NET Framework 4.x, jalankan dari folder source. Tidak perlu NuGet.
+
+```bat
+Build.cmd
+Build.cmd test
+```
+
+Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak di terminal, biasanya `bin` atau `D:\Codex\Build\OBS-CunTrack\0.8.3\Release\AnyCPU`. Paket portabel berisi EXE, `Mulai-AB-Track.cmd` dan `Baca-Dulu.txt`.
+
+Tes memakai gambar sintetis dan WebSocket simulasi. `RecoveryChecks` menjalankan loop Demo dari EXE pada interval simulasi 125 ms. Di tick 235 WL hilang. Di tick 250 pola awal cocok lagi. Di tick 251 aplikasi kembali mengikuti. Status sebelum konfirmasi tergantung lama kehilangan dan nilai Tahan.
+
+Untuk kunci ulang, ambang Q dan A minimal 0,86, C minimal 0,84 dan TopTwo minimal 0,88. Ketiga bagian harus kuat, dengan satu pengecualian sempit untuk bagian bawah yang sedikit tertutup saat kepala dan dada sangat cocok. Kalau selisih dengan kandidat lain paling banyak 0,08, operator harus memilih ulang. Semua tes ini tetap perlu dilengkapi gladi kamera asli.
 
 ### Jalanin tes WL doang
 
@@ -66,14 +75,8 @@ Ganti `Framework64` jadi `Framework` kalau Windows-nya 32-bit.
 | `Studio.cs` | UI, navigasi, Zoom, gambar panel |
 | `Tests.cs`, `QualityTests.cs` | Entry point aplikasi, tes offline, skenario sintetis |
 | `UiChecks.cs`, `DemoChecks.cs` | Kontrol, pintasan, interaksi demo |
+| `RecoveryChecks.cs` | Menguji EXE hasil build, slider, mimbar, dan konfirmasi dua gambar |
 | `WorshipChecks.cs` | Gerak, putar badan, WL di panggung ramai, kualitas Preview |
 | `ScreenChecks.cs`, `SwitchChecks.cs` | Cek artefak visual dan kedipan pas pindah panel |
 
 Buat dua tes layar (`ScreenChecks`, `SwitchChecks`), kompilasi masing-masing jadi EXE terpisah dengan referensi ke EXE aplikasi, taruh di folder yang sama. Butuh desktop interaktif. `ScreenChecks` nyimpen tangkapan jendela dan nerima argumen `scaled` buat monitor kedua; `SwitchChecks` nerima `large` buat ukuran 830 × 924. Jangan commit tangkapan layar tes atau data kamera asli.
-
-## Yang jangan diubah
-
-- Preview sampai 960 atau 1280 piksel, gambar analisis 320 atau 480 piksel dari pengambilan yang sama. Resolusi siaran OBS tetap.
-- Bingkai turun sekitar 5% dari tinggi potongan dibanding 0.8.2, dalam batas sumber.
-- Cek jendela Windows langsung di skala 100% dan 125%. Ekspor gambar doang pernah kelewatan teks numpuk dan kedipan pas pindah panel.
-- Password WebSocket jangan masuk repo. Kredensial di `Tests.cs` cuma data simulasi.

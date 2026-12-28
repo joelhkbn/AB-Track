@@ -96,7 +96,25 @@ class WorshipChecks {
                 if(tr.State=="TRACKING"||tr.State=="DEGRADED"){if(Math.Abs(dx)>9)wrong++;else on++;}
             }
         }
-        Check(wrong==0,"similar singer passes stationary WL wrong="+wrong+" tracked="+on+"/46 end="+tr.State);
+        Check(wrong==0 && on>=42 && tr.State=="TRACKING","similar singer passes stationary WL wrong="+wrong+" tracked="+on+"/46 end="+tr.State);
+    }
+    // WL turns sideways and vanishes directly over a full-width singer in the same outfit.
+    static void HiddenAtCrossing(int speed) {
+        var tr=new Controller{ExternalMotion=true};
+        int tracked=0,wrong=0;
+        for(int i=0;i<=46;i++){
+            int center=160+(Math.Max(0,i-6)-20)*speed;
+            int width=TurnWidth(i);
+            using(var b=Scene(center,width,width<=25?1:0,1,i<26,160)){
+                if(i==0){tr.Lock(new Pixels(b),new Rectangle(center-17,58,34,50));continue;}
+                tr.Tick(new Pixels(b),.125);
+                if(tr.State!="TRACKING" && tr.State!="DEGRADED")continue;
+                if(i>=26 || Math.Abs(tr.Box.X+tr.Box.Width*.5-center)>9)wrong++;
+                else tracked++;
+            }
+        }
+        Check(tracked>=23 && wrong==0 && tr.State=="LOST","hidden WL over singer speed="+speed+
+            " tracked="+tracked+"/25 wrong="+wrong+" end="+tr.State);
     }
     static void DecoyCrosses() {
         var tr=new Controller{ExternalMotion=true};
@@ -149,7 +167,7 @@ class WorshipChecks {
             }
         }
         Check(cut,"demo pulpit cuts off the WL lower body");
-        Check(wrong==0&&on>=270&&recovered&&tr.State=="TRACKING","demo WL behind pulpit and after hiding tracked "+on+"/285 wrong="+wrong+" end="+tr.State);
+        Check(wrong==0&&on>=284&&recovered&&tr.State=="TRACKING","demo WL behind pulpit and after hiding tracked "+on+"/285 wrong="+wrong+" end="+tr.State);
     }
     static void DemoReappear() {
         foreach(double hold in new[]{1.5,2.4}) {
@@ -165,7 +183,7 @@ class WorshipChecks {
                     if(tick==60){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));continue;}
                     tr.Tick(new Pixels(b),.125);
                     if(tick==249)before=tr.State;
-                    if(tick==251)relocked=tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-(x+12.5))<=9;
+                    if(tick==251)relocked=tr.State=="TRACKING"&&tr.Info=="Target yang sama muncul lagi."&&Math.Abs(tr.Box.X+tr.Box.Width*.5-(x+12.5))<=9;
                 }
             }
             Check(before==(hold>2.1?"HOLD":"LOST")&&relocked,"demo WL behind pulpit re-locked on first frame after reappearing hold="+hold+" before="+before+" end="+tr.State);
@@ -183,7 +201,7 @@ class WorshipChecks {
             double dx=tr.Box.X+.5*tr.Box.Width-40;
             if(tr.State=="TRACKING"&&Math.Abs(dx)<=9)on++;
         }
-        Check(lost&&on>=8,"same person reappearing from the other side is re-tracked tracked="+on+"/12 end="+tr.State);
+        Check(lost&&on>=11,"same person reappearing from the other side is re-tracked tracked="+on+"/12 end="+tr.State);
     }
     static void LongHold() {
         var tr=new Controller{ExternalMotion=true,HoldSeconds=6};
@@ -259,6 +277,7 @@ class WorshipChecks {
         foreach(int dir in new[]{1,-1}) {Walk(dir,false,false); Walk(dir,true,false);Walk(dir,false,true);Walk(dir,true,true);}
         foreach(int speed in new[]{3,4,6}) {Walk(1,true,true,speed);Walk(-1,true,true,speed);}
         StationaryTurn();DecoyPasses();DecoyCrosses();
+        for(int speed=3;speed<=6;speed++)HiddenAtCrossing(speed);
         DemoPulpit();
         DemoReappear();
         ReappearOtherSide();

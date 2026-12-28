@@ -17,6 +17,8 @@ for %%T in (UiChecks DemoChecks WorshipChecks) do (
   "%CSC%" %FLAGS% /target:exe /main:%%T "/out:%DEST%\%%T.exe" %FILES% %%T.cs || exit /b 1
   "%DEST%\%%T.exe" || exit /b 1
 )
+"%CSC%" %FLAGS% /target:exe "/out:%DEST%\RecoveryChecks.exe" "/r:%DEST%\AB-Track-0.8.3.exe" RecoveryChecks.cs || exit /b 1
+"%DEST%\RecoveryChecks.exe" || exit /b 1
 start "" /b /wait "%DEST%\AB-Track-0.8.3.exe" --self-test || exit /b 1
 start "" /b /wait "%DEST%\AB-Track-0.8.3.exe" --quality || exit /b 1
 exit /b 0

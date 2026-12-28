@@ -82,9 +82,6 @@ public sealed class Preview:Panel {
             }
             Glow(g,71,163,80,19,Color.FromArgb(98,242,139,98));
             Glow(g,260,163,69,16,Color.FromArgb(84,242,139,98));
-            using(var b=new LinearGradientBrush(new Rectangle(133,85,46,61),Color.FromArgb(116,65,59),Color.FromArgb(198,137,91),80f))
-                g.FillPolygon(b,new[]{new Point(132,88),new Point(179,88),new Point(175,146),new Point(136,146)});
-            Fade(g,new RectangleF(129,84,53,6),Color.FromArgb(238,170,109),Color.FromArgb(139,76,65));
         }
     }
     void PaintDemo(Graphics g,RectangleF r) {
@@ -108,6 +105,11 @@ public sealed class Preview:Panel {
             Fade(g,new RectangleF(x+1,y+16,23,23),Color.FromArgb(0,154,150),Color.FromArgb(3,104,114));
             g.DrawLine(Pens.White,x+3,y+18,x+20,y+33);g.DrawLine(Pens.Gold,x+4,y+31,x+16,y+18);
         }
+        // Same foreground and occlusion boundary as Demo.Frame, outside the cached scenery.
+        using(var b=new LinearGradientBrush(new Rectangle(132,94,47,44),Color.FromArgb(116,65,59),Color.FromArgb(198,137,91),80f))
+            g.FillPolygon(b,new[]{new Point(132,94),new Point(179,94),new Point(175,138),new Point(136,138)});
+        Fade(g,new RectangleF(129,90,53,6),Color.FromArgb(238,170,109),Color.FromArgb(139,76,65));
+        g.DrawLine(Pens.DarkSlateGray,164,90,161,80);
         g.Restore(saved);
     }
 
@@ -154,7 +156,7 @@ public sealed partial class AppForm:Form {
  BuildStudio();
  camera.Text="Otomatis";detail.Items.AddRange(new object[]{"320 standar","480 detail"});detail.SelectedIndex=0;
  tips.SetToolTip(detail,"320 standar: preview 960 px. 480 detail: preview 1280 px. Maksimal sesuai ukuran sumber.");
- motionRate.Items.AddRange(new object[]{"15 Hz","24 Hz","30 Hz"});motionRate.SelectedIndex=2;motionRate.SelectedIndexChanged+=(o,e)=>{nextMotion=0;lastMotion=0;};sensitivity.Items.AddRange(new object[]{"Ketat 62+","Seimbang 55+","Toleran 50+"});sensitivity.SelectedIndex=1;sensitivity.SelectedIndexChanged+=(o,e)=>tr.Sensitivity=sensitivity.SelectedIndex;hold.ValueChanged+=(o,e)=>tr.HoldSeconds=(double)hold.Value;
+ motionRate.Items.AddRange(new object[]{"15 Hz","24 Hz","30 Hz"});motionRate.SelectedIndex=2;motionRate.SelectedIndexChanged+=(o,e)=>{nextMotion=0;lastMotion=0;};sensitivity.Items.AddRange(new object[]{"Ketat 62+","Seimbang 55+","Toleran 50+"});sensitivity.SelectedIndex=1;sensitivity.SelectedIndexChanged+=(o,e)=>tr.Sensitivity=sensitivity.SelectedIndex;
  zoom.ValueChanged+=(o,e)=>{tr.Zoom=zoom.Value/100.0;zoomText.Text=tr.Zoom.ToString("0.00")+"×";};zoomText.Text="1.50×";zoomText.Margin=new Padding(2,8,2,2);
  pane.Began+=()=>{if(bind==null&&!demoMode)return;epoch++;selecting=true;tr.Pause();external="Gambar dijeda untuk memilih; tekan Kunci pilihan atau Tahan untuk batal.";RefreshUI();};
  pane.Selected+=()=>{RefreshUI();};timer.Tick+=async(o,e)=>await UpdateFrame();timer.Start();

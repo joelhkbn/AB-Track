@@ -10,6 +10,10 @@ public sealed partial class AppForm {
     static readonly Color Paper = Color.FromArgb(246, 248, 252);
     static readonly Color Blue = Color.FromArgb(80, 37, 165);
     readonly Panel shell = new StudioSurface();
+    readonly TrackBar holdSlider=new ZoomBar {
+        Name="holdSlider", AccessibleName="Tahan (dtk)", AutoSize=false, TickStyle=TickStyle.None,
+        Minimum=75, Maximum=1000, Value=240, SmallChange=5, LargeChange=100, BackColor=Color.White
+    };
     readonly Panel options = new Panel();
     readonly Panel network = new Panel();
     readonly ToolTip tips = new ToolTip { AutoPopDelay=15000, InitialDelay=350, ReshowDelay=150 };
@@ -167,6 +171,13 @@ public sealed partial class AppForm {
         options.BackColor=network.BackColor=Card;
         Field(options,sensitivity,"sensitivity","Kepekaan",30,170);
         Field(options,hold,"hold","Tahan (dtk)",214,110);
+        options.Controls.Add(holdSlider);
+        holdSlider.ValueChanged+=(o,e)=>hold.Value=holdSlider.Value/100m;
+        hold.ValueChanged+=(o,e)=>{
+            tr.HoldSeconds=(double)hold.Value;
+            holdSlider.Value=(int)(hold.Value*100);
+        };
+        tips.SetToolTip(holdSlider,"Geser atau ketik durasi menunggu target, dari 0,75 sampai 10 detik.");
         Field(options,motionRate,"motion","Gerak",339,100);
         Field(network,port,"port","Port lokal",30,94);
         Field(network,pwd,"password","Password WebSocket",139,169);
@@ -371,14 +382,19 @@ public sealed partial class AppForm {
         ArrangePreview(true);
         network.SetBounds(m,U(287),span,U(240));
         options.SetBounds(m,U(287),span,U(140));
-        int part=(span-U(110))/3;
+        int part=(span-U(130))/4;
         int x1=U(83),x2=U(324)+(span-U(990))/4,x3=span-U(299)-(span-U(990))/4;
         PutField(network,port,x1,x2-U(42)-x1);
         PutField(network,pwd,x2,x3-U(37)-x2);
         PutField(network,detail,x3,span-U(38)-x3);
         PutField(options,sensitivity,U(43),part);
-        PutField(options,hold,U(59)+part,part);
-        PutField(options,motionRate,U(75)+part*2,part);
+        int holdX=U(81)+part, motionX=span-U(32)-part;
+        PutField(options,hold,holdX,motionX-U(38)-holdX);
+        int right=hold.Right;
+        hold.Width=Math.Max(49,U(108));
+        hold.Left=right-hold.Width;
+        holdSlider.SetBounds(holdX+U(9),U(63),hold.Left-holdX-U(17),U(42));
+        PutField(options,motionRate,motionX,part);
         int block=span-U(618);
         Place(sourceLabel,U(87),U(149),block-U(92),U(33),21,1);
         Place(camera,U(89),U(183),block-U(96),U(34),20,0);
@@ -535,7 +551,7 @@ public sealed partial class AppForm {
         foreach(Control f in panel==network?new Control[]{port,pwd,detail}:new Control[]{sensitivity,hold,motionRate}) {
             var lab=panel.Controls[f.Name+"Label"];
             var rect=new Rectangle(lab.Left+U(4),U(59),lab.Width-U(6),U(50));
-            Tint(g,rect,U(10),Color.White,Color.FromArgb(251,250,255),f.Focused?Blue:Color.FromArgb(197,194,220));
+            Tint(g,rect,U(10),Color.White,Color.FromArgb(251,250,255),(f.Focused || f==hold && holdSlider.Focused)?Blue:Color.FromArgb(197,194,220));
             Symbol(g,f==port?"link":f==pwd?"lock":f==detail?"layers":"sliders",lab.Left-U(36),U(24),23,Slate);
         }
     }
@@ -601,14 +617,18 @@ public sealed partial class AppForm {
         }
         tracking.ForeColor=color;
         tracking.Text=label+" · "+state;
-        match.Text=state=="TRACKING"||state=="DEGRADED"||state=="HOLD"?
+        match.Text=state=="TRACKING"||state=="DEGRADED"||state=="HOLD"||tr.Confirming?
             "Cocok "+Math.Round(tr.Score*100)+"/100"+(state=="DEGRADED"?" · "+tr.PartsAgreed+"/3":""):"";
         bool hasScore=match.Text.Length>0;
         if(analysis.Visible==hasScore && shell.Visible) shell.Invalidate(new Rectangle(0,connection.Top-4,shell.Width,64));
         analysis.Visible=!hasScore;
         match.Visible=hasScore;
         string note=external!=""?external:tr.Info;
-        if(state=="LOST") note="Target hilang. Tarik kotak baru, lalu klik Kunci pilihan.";
+        if(state=="LOST" || state=="HOLD") {
+            if(tr.RequiresSelection)note="Ada dua target mirip. Pilih ulang lewat Kunci pilihan.";
+            else if(tr.Confirming)note=tr.Info;
+            else if(state=="LOST")note="Mencari target yang sama. Pilih manual lewat Kunci pilihan.";
+        }
         else if(selecting && external.StartsWith("Gambar dijeda")) note="Klik Kunci pilihan untuk mengikuti atau Tahan untuk membatalkan.";
         else if(demoMode && (external.StartsWith("Simulasi") || (external=="" && state=="PAUSED")))
             note="Tarik kotak di kepala dan dada figur hijau, lalu klik Kunci pilihan.";
