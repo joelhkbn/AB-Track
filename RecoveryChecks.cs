@@ -75,6 +75,38 @@ class RecoveryChecks {
             }
         }
     }
+    static void TraceEdge() {
+        using(var f=new AppForm()) {
+            f.Show();
+            ((Timer)Field("timer").GetValue(f)).Stop();
+            var tr=(Controller)Field("tr").GetValue(f);
+            var p=(Preview)Field("pane").GetValue(f);
+            Field("tick").SetValue(f,-1);
+            Frame(f);
+            p.Selection=new Rectangle(135,61,25,39);
+            Field("selecting").SetValue(f,true);
+            typeof(AppForm).GetMethod("Lock",Private).Invoke(f,null);
+            bool candidate=false,relocked=false,crossed=true,wrong=false,ambiguous=false;
+            int on=0,visible=0;
+            for(int t=1;t<=320;t++) {
+                Frame(f);
+                int tick=(int)Field("tick").GetValue(f);
+                int n=tick%300;
+                int x=(int)(135+88*Math.Sin(tick*.026));
+                int y=(int)(61+8*Math.Sin(tick*.017));
+                bool vis=n<235||n>249;
+                double dx=tr.Box.X+.5*tr.Box.Width-(x+12.5);
+                bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                if(tr.Info.Contains("dua target mirip"))ambiguous=true;
+                if(tick==250)candidate=tr.State=="HOLD"&&tr.Score>=.75&&tr.Info.Contains("1/2");
+                if(tick==251)relocked=tr.State=="TRACKING"&&tr.Info=="Target yang sama muncul lagi."&&Math.Abs(dx)<=9;
+                if(tick>=305&&tick<=320&&vis&&(!live||Math.Abs(dx)>9))crossed=false;
+                if(vis){visible++;if(live){if(Math.Abs(dx)>9)wrong=true;else on++;}}
+            }
+            Check(candidate&&relocked&&crossed&&!wrong&&!ambiguous&&on>=visible-1&&tr.State=="TRACKING",
+                "EXE demo lock tick 0 behind pulpit re-locks at 251 and crosses purple tracked "+on+"/"+visible+" end="+tr.State);
+        }
+    }
     static void Identity() {
         using(var target=Demo.Frame(48,60,true,-1))
         using(var absent=Demo.Frame(48,60,false,48))
@@ -126,6 +158,7 @@ class RecoveryChecks {
         Trace(1.5m);
         Trace(2.1m);
         Trace(2.4m);
+        TraceEdge();
         return failures==0?0:1;
     }
 }

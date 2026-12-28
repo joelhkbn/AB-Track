@@ -189,6 +189,32 @@ class WorshipChecks {
             Check(before==(hold>2.1?"HOLD":"LOST")&&relocked,"demo WL behind pulpit re-locked on first frame after reappearing hold="+hold+" before="+before+" end="+tr.State);
         }
     }
+    static void DemoPulpitLockEdges() {
+        foreach(int lockTick in new[]{0,10,100,115,130,234}) {
+            var tr=new Controller{ExternalMotion=true};
+            int on=0,wrong=0,visible=0;bool candidate=false,relocked=false,crossed=true,ambiguous=false;
+            for(int tick=lockTick;tick<=330;tick++){
+                int n=tick%300;
+                int x=(int)(135+88*Math.Sin(tick*.026));
+                int y=(int)(61+8*Math.Sin(tick*.017));
+                bool vis=n<235||n>249;
+                int other=290-(tick*2%285);
+                using(var b=Demo.Frame(x,y,vis,other)){
+                    if(tick==lockTick){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));continue;}
+                    tr.Tick(new Pixels(b),.125);
+                    double dx=tr.Box.X+.5*tr.Box.Width-(x+12.5);
+                    bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                    if(tr.Info.Contains("dua target mirip"))ambiguous=true;
+                    if(tick==250)candidate=tr.State=="HOLD"&&tr.Score>=.75&&tr.Info.Contains("1/2");
+                    if(tick==251)relocked=tr.State=="TRACKING"&&tr.Info=="Target yang sama muncul lagi."&&Math.Abs(dx)<=9;
+                    if(tick>=305&&tick<=320&&vis&&(!live||Math.Abs(dx)>9))crossed=false;
+                    if(vis){visible++;if(live){if(Math.Abs(dx)>9)wrong++;else on++;}}
+                }
+            }
+            Check(candidate&&relocked&&crossed&&!ambiguous&&wrong==0&&on>=visible-1&&tr.State=="TRACKING",
+                "demo lock tick "+lockTick+" behind pulpit re-locks at 251 and crosses purple tracked "+on+"/"+visible+" wrong="+wrong+" end="+tr.State);
+        }
+    }
     static void ReappearOtherSide() {
         var tr=new Controller{ExternalMotion=true};
         using(var b=Scene(160,34,0,0,true)) tr.Lock(new Pixels(b),new Rectangle(143,58,34,50));
@@ -280,6 +306,7 @@ class WorshipChecks {
         for(int speed=3;speed<=6;speed++)HiddenAtCrossing(speed);
         DemoPulpit();
         DemoReappear();
+        DemoPulpitLockEdges();
         ReappearOtherSide();
         LongHold();
         foreach(int speed in new[]{3,4,5,6}) {DecoyAhead(speed,34);DecoyAhead(speed,40);}

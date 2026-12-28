@@ -184,6 +184,24 @@ public class Controller {
     double dy=r.Y+r.Height*.5-Box.Y-Box.Height*.5-Clamp(vy*Math.Min(.24,dt),-12,12);
     return Math.Sqrt(dx*dx+dy*dy);
  }
+ // Head and upper shirt rows stay clean when a foreground object covers the lower body at lock time.
+ // Use them as a fallback identity check when the whole-box template includes the occluder.
+ bool UpperMatch(Pixels f,Rectangle r,out double quality,out double color) {
+    Offsets(r.Width,r.Height);
+    int start=r.Y*(w+1)+r.X;double sum=0,ss=0,asum=0,ass=0,dot=0,cc=0,weight=0;
+    for(int row=1;row<6;row++)for(int col=0;col<NX;col++){
+        int k=row*NX+col,a=start+offsets[k],b=a+spanX,c=a+spanY,d=c+spanX;
+        double vl=Pixels.Average(f.IL,a,b,c,d,area),u=Pixels.Average(f.IU,a,b,c,d,area),v=Pixels.Average(f.IV,a,b,c,d,area),wk=Weight[k],refL=anchor.L[k];
+        weight+=wk;sum+=wk*vl;ss+=wk*vl*vl;asum+=wk*refL;ass+=wk*refL*refL;dot+=wk*vl*refL;
+        cc+=wk*(Math.Min(55,Math.Abs(u-anchor.U[k]))+Math.Min(55,Math.Abs(v-anchor.V[k])));
+    }
+    double sa=Math.Sqrt(Math.Max(0,ass/weight-(asum/weight)*(asum/weight))),sf=Math.Sqrt(Math.Max(0,ss/weight-(sum/weight)*(sum/weight)));
+    color=Clamp(1-cc/(weight*90),0,1);quality=0;
+    if(sa<7||sf<6)return false;
+    double corr=Clamp((dot/weight-asum*sum/(weight*weight))/(sa*sf),0,1);
+    quality=.72*corr+.28*color;
+    return true;
+ }
  // Global appearance search deliberately ignores the old position and velocity.
  Match Reidentify(Pixels f) {
     Match none=new Match();
@@ -222,13 +240,17 @@ public class Controller {
     }
     if(!best.Valid)return none;
     Score=best.Quality;AnchorColor=best.C;
-    if(best.Quality<.86 || best.A<.86 || best.C<.84)return none;
     var parts=Parts(f,best.R);
     AnchorParts=parts.TopTwo;PartsAgreed=parts.Strong;
     // Slight lower-body occlusion needs exceptionally clear head and shirt evidence.
     bool covered=parts.Head>=.90 && parts.Middle>=.90 && parts.ColorHead>=.85 &&
-        parts.ColorMiddle>=.85 && parts.Lower>=.73 && parts.ColorLower>=.80;
-    if(!parts.Reliable || parts.TopTwo<.88 || (parts.Strong<3 && !covered))return none;
+        parts.ColorMiddle>=.85 && parts.Lower>=.62 && parts.ColorLower>=.80;
+    bool strong=best.Quality>=.86 && best.A>=.86 && best.C>=.84 &&
+        parts.Reliable && parts.TopTwo>=.88 && (parts.Strong>=3 || covered);
+    double upperQuality=0,upperColor=0;
+    bool upper=best.Quality>=.75 && best.A>=.75 && UpperMatch(f,best.R,out upperQuality,out upperColor) &&
+        upperQuality>=.93 && upperColor>=.90;
+    if(!strong && !upper)return none;
     foreach(var rival in refinedPeaks)
         if(Separate(rival.R,best.R))AlternateScore=Math.Max(AlternateScore,rival.Quality);
     if(AlternateScore>=Score-.08){ambiguityHold=true;return none;}
