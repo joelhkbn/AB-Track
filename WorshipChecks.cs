@@ -128,6 +128,29 @@ class WorshipChecks {
         }
         Check(on>=40&&wrong==0&&tr.State=="TRACKING","similar singer ahead gap="+gap+" speed="+speed+" tracked "+on+"/46 wrong="+wrong+" end="+tr.State);
     }
+    static void DemoPulpit() {
+        var tr=new Controller{ExternalMotion=true};
+        int on=0,wrong=0;bool cut=false,recovered=false;
+        for(int tick=60;tick<=360;tick++){
+            int n=tick%300;
+            int x=(int)(135+88*Math.Sin(tick*.026));
+            int y=(int)(61+8*Math.Sin(tick*.017));
+            bool vis=n<235||n>249;
+            int other=290-(tick*2%285);
+            using(var b=Demo.Frame(x,y,vis,other)){
+                if(tick==60){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));continue;}
+                if(tick==115){var c=b.GetPixel(x+12,y+30);cut=c.R>c.B+20&&c.G<120;}
+                tr.Tick(new Pixels(b),.125);
+                for(int k=0;k<4;k++)tr.AdvanceMotion(.03125);
+                double dx=tr.Box.X+.5*tr.Box.Width-(x+12.5);
+                bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                if(live){if(Math.Abs(dx)>9)wrong++;else on++;}
+                if(tick==260&&tr.State=="TRACKING"&&Math.Abs(dx)<=9)recovered=true;
+            }
+        }
+        Check(cut,"demo pulpit cuts off the WL lower body");
+        Check(wrong==0&&on>=270&&recovered&&tr.State=="TRACKING","demo WL behind pulpit and after hiding tracked "+on+"/285 wrong="+wrong+" end="+tr.State);
+    }
     static void Safety() {
         var c=new Controller{ExternalMotion=true};
         using(var b=Scene(120,34,0,0,true)) c.Lock(new Pixels(b),new Rectangle(103,58,34,50));
@@ -188,6 +211,7 @@ class WorshipChecks {
         foreach(int dir in new[]{1,-1}) {Walk(dir,false,false); Walk(dir,true,false);Walk(dir,false,true);Walk(dir,true,true);}
         foreach(int speed in new[]{3,4,6}) {Walk(1,true,true,speed);Walk(-1,true,true,speed);}
         StationaryTurn();DecoyPasses();DecoyCrosses();
+        DemoPulpit();
         foreach(int speed in new[]{3,4,5,6}) {DecoyAhead(speed,34);DecoyAhead(speed,40);}
         return failed==0?0:1;
     }

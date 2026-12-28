@@ -32,11 +32,15 @@ Yang dulu belum selesai: waktu WL muter badan atau lewat di depan singer lain ya
 
 Hasil di simulasi: WL diikuti 46/46 frame ke kiri dan kanan di kecepatan 3, 4, 5, dan 6 piksel/frame, termasuk pas muter badan dan lewat singer berseragam. `WorshipChecks.cs` sekarang pakai ambang yang sama buat semua variasi (`tracked >= 43/46`, `wrong == 0`, `end == TRACKING`), plus 11 tes tambahan: WL diam muter badan, singer mirip lewat, nyilang, dan jalan 34-40 px di depan WL. `Build.cmd test` juga sudah ikut jalanin `WorshipChecks`.
 
+Kalau target hilang (HOLD/LOST), pelacak tetap nyimpen data penampilan target dari template `anchor` (warna, baju, bentuk tubuh). Waktu orang yang sama muncul lagi, pelacak nyari ulang di seluruh frame pakai ambang ketat (Q/A/C tinggi, 3 bagian tubuh cocok, nggak ambigu) dan posisi yang masih masuk akal (dekat posisi terakhir atau prediksi gerak), lalu ngunci ulang orang itu setelah 2 frame. Orang lain yang mirip (beda baju/warna) dan dua kandidat kembar nggak dikunci ulang. Di quality suite, `occlude30` dan `exit` sekarang pulih ke orang yang sama, sedangkan `replace_similar` dan `partial_replace` tetap nggak salah target.
+
+Demo offline sekarang nunjukin WL jalan ke belakang mimbar dan kepotong (mimbar digambar di depan figur), terus menghilang sekitar 2 detik dan muncul lagi. `WorshipChecks.cs` nambah uji `DemoPulpit`: WL tetap diikuti 284/285 frame, `wrong=0`, dan terkunci lagi setelah muncul.
+
 Yang masih perlu dicek: gladi pakai kamera ibadah asli. Uji simulasi itu siluetnya menyempit horizontal (termasuk kepala), sedangkan putaran badan asli nggak mengecilkan kepala. Jadi hasil gladi tetap acuan utama.
 
-Batasan yang diketahui: kalau WL ketutup pas banget ada singer lain yang nyaris identik berdiri di posisi prediksi (misalnya singer diam di sebelah WL pas WL lewat), pelacak masih bisa pindah ke singer itu. Ini perilaku lama, bukan regresi dari perbaikan ini; tes `hidden WL + decoy` kecepatan 3 masih salah target, sedangkan kecepatan 4-6 sudah benar LOST. Jangan diakalin dengan nurunin ambang; butuh model penampilan yang lebih kuat (wajah/badge) atau riwayat gerak.
+Batasan yang diketahui: kalau WL ketutup pas banget ada singer lain yang nyaris identik berdiri di posisi prediksi (misalnya singer diam di sebelah WL pas WL lewat), pelacak masih bisa pindah ke singer itu sebelum sempat LOST. Ini perilaku lama, bukan regresi dari perbaikan ini; tes `hidden WL + decoy` kecepatan 3 masih salah target, sedangkan kecepatan 4-6 sudah benar LOST. Jangan diakalin dengan nurunin ambang; butuh model penampilan yang lebih kuat (wajah/badge) atau riwayat gerak.
 
-Trade-off perbaikan: gate `alongPath` nerima kandidat dengan kualitas lebih rendah (Q>=.60, A>=.58) pas siluet menyempit dan gerak searah lintasan, dan `abrupt` ditekan pas `localMatch && consistentWalk`. Mitigasinya: cek rival, `C>=.70` di `good`, dan `C>=.74` di `FollowTurn`.
+Trade-off perbaikan: gate `alongPath` nerima kandidat dengan kualitas lebih rendah (Q>=.60, A>=.58) pas siluet menyempit dan gerak searah lintasan, dan `abrupt` ditekan pas `localMatch && consistentWalk`. Mitigasinya: cek rival, `C>=.70` di `good`, dan `C>=.74` di `FollowTurn`. Pencarian ulang di LOST (scan seluruh frame) nambah sekitar 6-8 ms per tick selama LOST, masih jauh di bawah periode 125 ms.
 
 ### Jalanin tes WL doang
 

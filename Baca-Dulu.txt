@@ -1,6 +1,6 @@
 ﻿AB Track 0.8.3
 Pilih WL saat belum berhimpitan. Tarik kotak rapat mencakup kepala dan dada, lalu Kunci pilihan.
-Jika tertutup atau ragu, gunakan Tahan atau Lebar. Setelah LOST, pilih ulang.
+Jika tertutup atau ragu, gunakan Tahan atau Lebar. Setelah LOST, aplikasi tetap mencari orang yang sama (warna, baju, bentuk tubuh); kalau orang itu muncul lagi, target dikunci ulang otomatis. Kalau yang muncul orang lain, pilih ulang manual.
 Bingkai turun sekitar 5% tinggi tayangan jika masih ada ruang. Zoom 1,3x memberi ruang tambahan.
 Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 dulu.
 Uji di gladi. Hasil pelacakan bergantung pada cahaya, jarak, dan kemiripan pakaian.
@@ -84,7 +84,8 @@ BARU MENYIAPKAN OBS?
 KALAU TARGET LEPAS ATAU KAMU MAU AMBIL ALIH
 - TRACKING: mengikuti target. DEGRADED: bukti visual melemah; gerak lebih
   hati-hati. HOLD: posisi crop ditahan; LOST: saat tersambung, kembali lebar.
-  Jika LOST, pilih target dan kunci ulang sendiri.
+  Setelah LOST, aplikasi tetap mencari orang yang sama dan mengunci ulang kalau
+  orang itu muncul lagi; kalau bukan orang yang sama, pilih target dan kunci ulang sendiri.
 - Angka Cocok bukan persentase kepastian identitas. Seimbang 55+ adalah
   pilihan awal; coba Toleran 50+ jika skor sering di 50-an. Tetap butuh
   kecocokan beberapa bagian tubuh, bukan cuma melewati angka itu.

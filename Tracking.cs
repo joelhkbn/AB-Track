@@ -30,7 +30,7 @@ public class Controller {
  public bool Armed{get{return State=="TRACKING"||State=="DEGRADED"||State=="HOLD"||State=="LOST";}}
  const int NX=10,NY=12,N=NX*NY;
  static readonly int[] Weight=GridWeights();static readonly int Total=SumWeights();
- int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan;int strongRun,everStrong,lastWeakMask;double lastWeakTop;bool abruptHold; int recover,stable,holdMiss;bool ambiguityHold;Rectangle tentative;Template anchor,adapt;
+ int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan,lostTime;int strongRun,everStrong,lastWeakMask;double lastWeakTop;bool abruptHold; int recover,stable,holdMiss;bool ambiguityHold;Rectangle tentative,relockBox;int relockCount;Template anchor,adapt;
  public bool Emit{get;private set;}
  static int[] GridWeights(){var v=new int[N];for(int y=0;y<NY;y++)for(int x=0;x<NX;x++)v[y*NX+x]=(x==0||x==NX-1?1:2)*(y==NY-1?1:2);return v;}
  static int SumWeights(){int n=0;foreach(int x in Weight)n+=x;return n;}
@@ -133,7 +133,7 @@ public class Controller {
   r=Rectangle.Intersect(new Rectangle(0,0,f.W,f.H),r);
   if(r.Width<16||r.Height<20||r.Width>f.W*.58||r.Height>f.H*.92)throw new Exception("Kotak terlalu kecil atau besar. Pilih kepala dan dada satu orang saja.");
   var a=new Template();a.Read(f,r,1);if(a.Std<8.5)throw new Exception("Kotaknya terlalu polos. Sertakan kepala dan detail baju.");
-  anchor=a;adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lost=0;ambiguityHold=false;abruptHold=false;priorQuality=priorColor=1;weakSpan=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;recover=holdMiss=stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;Emit=true;
+  anchor=a;adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lost=0;lostTime=0;relockCount=0;relockBox=Rectangle.Empty;ambiguityHold=false;abruptHold=false;priorQuality=priorColor=1;weakSpan=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;recover=holdMiss=stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;Emit=true;
  }
  public void Pause(){State="PAUSED";StopMotion();Info="Gerakan otomatis mati.";Emit=false;}
  public void Wide(){View=Goal=Window.Wide;panVX=panVY=zoomV=0;Box=Rectangle.Empty;State="PAUSED";Info="Frame lebar. Pilih orang untuk mulai lagi.";Emit=true;}
@@ -147,7 +147,7 @@ public class Controller {
  static double Approach(double a,double b,double step){return a+Clamp(b-a,-step,step);}
  static double Axis(double pos,double target,ref double velocity,double maxV,double accel,double dt){double d=target-pos;if(Math.Abs(d)<.00012){velocity=0;return target;}double direction=Math.Sign(d);if(velocity*direction<0){velocity=Approach(velocity,0,accel*2.1*dt);return pos+velocity*dt;}double desired=direction*Math.Min(maxV,Math.Min(Math.Abs(d)*6.2,Math.Sqrt(2*accel*Math.Abs(d))));velocity=Approach(velocity,desired,accel*dt);double delta=velocity*dt;if(Math.Abs(delta)>=Math.Abs(d)){velocity=0;return target;}return pos+delta;}
  public bool AdvanceMotion(double elapsed){if(!MotionPending)return false;double dt=Clamp(elapsed,.003,.105);double factor=State=="DEGRADED"?.55:1;var old=View;double z=Axis(old.Z,Goal.Z,ref zoomV,1.16*factor,3.7*factor,dt);z=Clamp(z,1,2);double m=.5/z,tx=Clamp(Goal.X,m,1-m),ty=Clamp(Goal.Y,m,1-m);double x=Axis(old.X,tx,ref panVX,.70*factor,2.5*factor,dt),y=Axis(old.Y,ty,ref panVY,.62*factor,2.4*factor,dt);double nx=Clamp(x,m,1-m),ny=Clamp(y,m,1-m);if(nx!=x)panVX=0;if(ny!=y)panVY=0;View=new Window(nx,ny,z);return Math.Abs(old.X-nx)+Math.Abs(old.Y-ny)+Math.Abs(old.Z-z)>.000001;}
- void Hold(double seconds,double dt,bool ambiguous){if(State!="HOLD"){recover=holdMiss=0;lost=0;ambiguityHold=false;}if(ambiguous)ambiguityHold=true;State="HOLD";StopMotion();stable=0;strongRun=0;lost+=Math.Max(.005,seconds);Info=ambiguous?"Ada sumber mirip. Framing ditahan.":"Target meragukan. Menunggu target yang sama.";
+ void Hold(double seconds,double dt,bool ambiguous){if(State!="HOLD"){recover=holdMiss=0;lost=0;ambiguityHold=false;}if(ambiguous)ambiguityHold=true;State="HOLD";StopMotion();stable=0;strongRun=0;lost+=Math.Max(.005,seconds);lostTime+=Math.Max(.005,seconds);Info=ambiguous?"Ada sumber mirip. Framing ditahan.":"Target meragukan. Menunggu target yang sama.";
   if(lost>=Clamp(HoldSeconds,.75,3.0)){State="LOST";Info="Target hilang. Kembali lebar; pilih ulang.";Aim(Window.Wide,dt);}}
  // The outside of the initial box can contain a neighbouring singer.
  // Check the central head and shirt samples independently against the locked appearance.
@@ -170,6 +170,59 @@ public class Controller {
     double dx=r.X+r.Width*.5-Box.X-Box.Width*.5-Clamp(vx*Math.Min(.24,dt),-18,18);
     double dy=r.Y+r.Height*.5-Box.Y-Box.Height*.5-Clamp(vy*Math.Min(.24,dt),-12,12);
     return Math.Sqrt(dx*dx+dy*dy);
+ }
+ double HoldError(Rectangle r) {
+    double h=Math.Min(lost,2.5);
+    double dx=r.X+r.Width*.5-Box.X-Box.Width*.5-Clamp(vx*h,-140,140);
+    double dy=r.Y+r.Height*.5-Box.Y-Box.Height*.5-Clamp(vy*h,-100,100);
+    return Math.Sqrt(dx*dx+dy*dy);
+ }
+ Match Reidentify(Pixels f,double dt) {
+    Match none=new Match();
+    if(everStrong<3)return none;
+    double h=Math.Min(lostTime,3.0);
+    double predX=Box.X+Box.Width*.5+Clamp(vx*h,-140,140),predY=Box.Y+Box.Height*.5+Clamp(vy*h,-100,100);
+    double lastX=Box.X+Box.Width*.5,lastY=Box.Y+Box.Height*.5;
+    double tol=Math.Max(20,Box.Width*.60)+Math.Min(110,(Math.Abs(vx)+Math.Abs(vy))*lostTime*.6);
+    var peaks=new System.Collections.Generic.List<Match>();
+    foreach(double sc in new double[]{.88,.94,1,1.06,1.12}) {
+        int rw=(int)Math.Round(origW*sc),rh=(int)Math.Round(origH*rw/(double)origW);
+        if(rw<12||rh<16||rw>f.W||rh>f.H)continue;
+        for(int y=0;y<=f.H-rh;y+=6)for(int x=0;x<=f.W-rw;x+=6) {
+            var r=new Rectangle(x,y,rw,rh);var m=Eval(f,r,x+rw*.5,y+rh*.5,1);
+            if(!m.Valid)continue;
+            int near=-1;for(int i=0;i<peaks.Count;i++)if(!Separate(m.R,peaks[i].R)){near=i;break;}
+            if(near>=0){if(m.Quality>peaks[near].Quality)peaks[near]=m;continue;}
+            if(peaks.Count<4){peaks.Add(m);continue;}
+            int low=0;for(int i=1;i<peaks.Count;i++)if(peaks[i].Quality<peaks[low].Quality)low=i;
+            if(m.Quality>peaks[low].Quality)peaks[low]=m;
+        }
+    }
+    if(peaks.Count==0)return none;
+    Match best=new Match{Rank=-2},second=new Match{Rank=-2};
+    foreach(var p in peaks) {
+        Match refined=p;
+        foreach(int rw in new int[]{origW,p.R.Width}) {
+            int rh=(int)Math.Round(origH*rw/(double)origW);
+            int bx=p.R.X+p.R.Width/2-rw/2,by=p.R.Y+p.R.Height/2-rh/2;
+            for(int y=by-5;y<=by+5;y++)for(int x=bx-5;x<=bx+5;x++) {
+                var r=new Rectangle(x,y,rw,rh);if(!In(r))continue;
+                var m=Eval(f,r,r.X+r.Width*.5,r.Y+r.Height*.5,1);
+                if(m.Valid&&m.Quality>refined.Quality)refined=m;
+            }
+        }
+        if(refined.Quality>best.Quality){if(Separate(refined.R,best.R))second=best;best=refined;}
+        else if(refined.Quality>second.Quality&&Separate(refined.R,best.R))second=refined;
+    }
+    if(!best.Valid)return none;
+    var parts=Parts(f,best.R);
+    if(best.Quality<.86||best.A<.86||best.C<.84||!parts.Reliable||parts.Strong<3||parts.TopTwo<.88)return none;
+    if(second.Valid&&Separate(second.R,best.R)&&second.Quality>=best.Quality-.08)return none;
+    double cx=best.R.X+best.R.Width*.5,cy=best.R.Y+best.R.Height*.5;
+    double dLast=Math.Sqrt((cx-lastX)*(cx-lastX)+(cy-lastY)*(cy-lastY));
+    double dPred=Math.Sqrt((cx-predX)*(cx-predX)+(cy-predY)*(cy-predY));
+    if(Math.Min(dLast,dPred)>tol)return none;
+    return best;
  }
  Match FollowTurn(Pixels f,double dt,Match best,Match alt) {
     Match none=new Match();
@@ -245,12 +298,24 @@ public class Controller {
  }
 
  public void Tick(Pixels f,double seconds){
-  Emit=false;if(!Armed)return;Emit=true;double dt=Clamp(seconds,.005,.35);if(f.W!=w||f.H!=h){NoFrame();return;}if(State=="LOST"){Aim(Window.Wide,dt);return;}
+  Emit=false;if(!Armed)return;Emit=true;double dt=Clamp(seconds,.005,.35);if(f.W!=w||f.H!=h){NoFrame();return;}if(State=="LOST"){
+   lostTime+=dt;
+   var re=Reidentify(f,dt);
+   if(re.Valid){
+    if(relockCount>0&&Math.Abs(re.R.X-relockBox.X)<=6&&Math.Abs(re.R.Y-relockBox.Y)<=6&&Math.Abs(re.R.Width-relockBox.Width)<=4)relockCount++;
+    else{relockBox=re.R;relockCount=1;}
+    if(relockCount>=2){
+     Box=re.R;vx=vy=0;lost=0;lostTime=0;ambiguityHold=false;abruptHold=false;recover=holdMiss=0;stable=0;strongRun=0;relockCount=0;relockBox=Rectangle.Empty;
+     priorQuality=re.Quality;priorColor=re.C;State="TRACKING";Info="Target yang sama muncul lagi.";Score=re.Quality;AnchorColor=re.C;Emit=true;return;
+    }
+   }else relockCount=0;
+   Aim(Window.Wide,dt);return;
+  }
   Match alt;var best=Search(f,seconds,out alt);Score=best.Valid?best.Quality:0;AlternateScore=alt.Valid?alt.Quality:0;AnchorColor=best.Valid?best.C:0;PartsAgreed=0;AnchorParts=0;
   bool ambiguous=best.Valid&&alt.Valid&&alt.Quality>=best.Quality-.028&&alt.A>=best.A-.045&&alt.Quality>.69;
   bool localMatch=false,consistentWalk=false;
   bool shapeJump=best.Valid && best.R.Width>Box.Width*1.34 && Box.Width*origH<Box.Height*origW*.82;
-  bool distant=best.Valid && (shapeJump || PredictionError(best.R,dt)>Math.Max(9,Box.Width*.40));
+  bool distant=best.Valid && (shapeJump || (State=="HOLD"?HoldError(best.R):PredictionError(best.R,dt))>Math.Max(9,Box.Width*.40));
   if(ambiguous || distant || best.Quality<.925 || alt.Quality>best.Quality-.08 || Box.Width*origH<Box.Height*origW*.91) {
     var candidate=FollowTurn(f,dt,best,alt);
     consistentWalk=candidate.Valid && (FollowsPath(candidate,dt) || (candidate.Quality>.86 && candidate.C>.90 && PredictionError(candidate.R,dt)<=Math.Max(6,Box.Width*.21)));
@@ -262,7 +327,7 @@ public class Controller {
   // Reject a sharp reversal toward a stationary background singer when appearance also changes.
   double step=best.R.X+best.R.Width*.5-Box.X-Box.Width*.5;
   bool reversal=State=="TRACKING" && Math.Abs(vx)*dt>1.5 && step*vx<0 &&
-      Math.Abs(step)>1 && best.Quality<.82 && PredictionError(best.R,dt)>Math.Max(3,Box.Width*.11);
+      Math.Abs(step)>1 && best.Quality<.82 && best.Quality>=.68 && PredictionError(best.R,dt)>Math.Max(3,Box.Width*.11);
   if(!localMatch && (reversal || (distant && best.Quality>.70 && (State!="HOLD" || Math.Abs(vx)*dt>1.5)))) {
       Hold(seconds,dt,true);return;
   }
@@ -279,20 +344,23 @@ public class Controller {
   }
   if((abrupt||reconfirm)&&!weak){abruptHold=true;recover=0;Hold(seconds,dt,false);Info="Pola target berubah mendadak. Framing ditahan.";return;}
   if(!good&&!weak){recover=0;holdMiss++;Hold(seconds,dt,ambiguous);return;}
+  bool recovered=false;
   if(State=="HOLD"){
-   double distX=best.R.X+best.R.Width*.5-Box.X-Box.Width*.5,distY=best.R.Y+best.R.Height*.5-Box.Y-Box.Height*.5;
-   bool strong=!ambiguityHold&&(!abruptHold||(best.Quality>=priorQuality-.045&&best.C>=priorColor-.028))&&lost<=Math.Min(1.45,HoldSeconds*.83)&&best.A>=.74&&best.Quality>=.75&&best.C>=.70&&(!alt.Valid||best.Quality-alt.Quality>.10)&&!ambiguous&&Math.Abs(distX)<Math.Max(25,Box.Width*1.30)&&Math.Abs(distY)<Math.Max(18,Box.Height*.85);
+   double hh=Math.Min(lost,2.5);double predX=Box.X+Box.Width*.5+Clamp(vx*hh,-140,140),predY=Box.Y+Box.Height*.5+Clamp(vy*hh,-100,100);
+   double distX=best.R.X+best.R.Width*.5-predX,distY=best.R.Y+best.R.Height*.5-predY;
+   bool strong=!ambiguityHold&&(!abruptHold||(best.Quality>=priorQuality-.045&&best.C>=priorColor-.028))&&lost<=HoldSeconds*.95&&best.A>=.74&&best.Quality>=.75&&best.C>=.70&&(!alt.Valid||best.Quality-alt.Quality>.10)&&!ambiguous&&Math.Abs(distX)<Math.Max(25,Box.Width*1.30)&&Math.Abs(distY)<Math.Max(18,Box.Height*.85);
    // Limited recovery from a very brief hold with unusually strong part evidence; never recover ambiguous identities.
    bool partRecover=weak&&!ambiguityHold&&!abruptHold&&lost<=.7&&part.TopTwo>=.85&&best.Quality>=Math.Max(.58,MinWeak)&&MotionConsistent(best.R,dt);
    if(!strong&&!partRecover){recover=0;Hold(seconds,dt,ambiguous);return;}
    if(recover!=0&&Separate(tentative,best.R))recover=0;tentative=best.R;recover++;
    if(recover<(partRecover&&!strong?3:2)){Hold(seconds,dt,false);return;}
-   Info="Target yang sama ditemukan lagi.";vx=vy=0;
+   Info="Target yang sama ditemukan lagi.";vx=vy=0;recovered=true;
   }else Info=weak?"Cocok rendah; bagian tubuh dan arah gerak masih cocok.":"Mengikuti target pilihan.";
   double dx=(best.R.X+best.R.Width*.5)-(Box.X+Box.Width*.5),dy=(best.R.Y+best.R.Height*.5)-(Box.Y+Box.Height*.5);
   if(weak){vx=.82*vx+.18*Clamp(dx/dt,-170,170);vy=.82*vy+.18*Clamp(dy/dt,-120,120);weakSpan+=Math.Max(.005,seconds);lastWeakMask=part.Mask;lastWeakTop=part.TopTwo;strongRun=0;stable=0;State="DEGRADED";}
   else{vx=.60*vx+.40*Clamp(dx/dt,-240,240);vy=.60*vy+.40*Clamp(dy/dt,-170,170);priorQuality=.82*priorQuality+.18*best.Quality;priorColor=.82*priorColor+.18*best.C;stable++;strongRun++;everStrong=Math.Min(100,everStrong+1);if(strongRun>=2){weakSpan=0;lastWeakMask=0;lastWeakTop=0;}State="TRACKING";}
-  Box=best.R;lost=0;ambiguityHold=false;abruptHold=false;recover=holdMiss=0;
+  if(recovered){vx=vy=0;}
+  Box=best.R;lost=0;lostTime=0;relockCount=0;ambiguityHold=false;abruptHold=false;recover=holdMiss=0;
   // Never learn from degraded or uncertain observations.
   if(!weak&&!localMatch&&stable>=4&&best.A>.84&&best.Quality>.88&&best.C>.80&&(!alt.Valid||best.Quality-alt.Quality>.045)){adapt.Read(f,Box,.06);}
   double z=Clamp(Zoom,1.1,2.0),m=.5/z,tx=Clamp((Box.X+.5*Box.Width)/w,m,1-m),ty=Clamp((Box.Y+.5*Box.Height)/h+.105/z,m,1-m);
@@ -308,10 +376,11 @@ public static class Demo {
  using(var warm=new SolidBrush(Color.FromArgb(246,209,150))){g.FillRectangle(warm,157,21,3,27);g.FillRectangle(warm,149,29,19,3);}
  using(var wood=new SolidBrush(Color.FromArgb(104,82,67)))g.FillRectangle(wood,0,142,320,38);
  using(var edge=new Pen(Color.FromArgb(153,120,90))){g.DrawLine(edge,0,143,320,143);g.DrawLine(edge,0,164,320,164);}
- using(var front=new SolidBrush(Color.FromArgb(119,85,61)))g.FillPolygon(front,new[]{new Point(132,88),new Point(179,88),new Point(175,138),new Point(136,138)});
- using(var top=new SolidBrush(Color.FromArgb(186,143,95)))g.FillRectangle(top,129,84,53,6);
- g.DrawLine(Pens.DarkSlateGray,164,84,161,74);if(other>=0){g.FillRectangle(Brushes.DarkSlateGray,other+3,121,8,19);g.FillRectangle(Brushes.DarkSlateGray,other+15,121,8,19);}if(visible){g.FillRectangle(Brushes.MidnightBlue,x+3,y+39,7,22);g.FillRectangle(Brushes.MidnightBlue,x+15,y+39,7,22);}if(other>=0){g.FillEllipse(Brushes.Bisque,other+5,69,13,14);g.FillRectangle(Brushes.MediumPurple,other,83,27,38);}
- if(visible){g.FillRectangle(Brushes.DarkSlateBlue,x,y,25,39);g.FillEllipse(Brushes.PeachPuff,x+5,y+1,15,14);g.FillRectangle(Brushes.Teal,x+1,y+16,23,23);g.DrawLine(Pens.White,x+3,y+18,x+20,y+33);g.DrawLine(Pens.Gold,x+4,y+31,x+16,y+18);}}
+ if(other>=0){g.FillRectangle(Brushes.DarkSlateGray,other+3,121,8,19);g.FillRectangle(Brushes.DarkSlateGray,other+15,121,8,19);}if(visible){g.FillRectangle(Brushes.MidnightBlue,x+3,y+39,7,22);g.FillRectangle(Brushes.MidnightBlue,x+15,y+39,7,22);}if(other>=0){g.FillEllipse(Brushes.Bisque,other+5,69,13,14);g.FillRectangle(Brushes.MediumPurple,other,83,27,38);}
+ if(visible){g.FillRectangle(Brushes.DarkSlateBlue,x,y,25,39);g.FillEllipse(Brushes.PeachPuff,x+5,y+1,15,14);g.FillRectangle(Brushes.Teal,x+1,y+16,23,23);g.DrawLine(Pens.White,x+3,y+18,x+20,y+33);g.DrawLine(Pens.Gold,x+4,y+31,x+16,y+18);}
+ using(var front=new SolidBrush(Color.FromArgb(119,85,61)))g.FillPolygon(front,new[]{new Point(132,94),new Point(179,94),new Point(175,138),new Point(136,138)});
+ using(var top=new SolidBrush(Color.FromArgb(186,143,95)))g.FillRectangle(top,129,90,53,6);
+ g.DrawLine(Pens.DarkSlateGray,164,90,161,80);}
  return b;}
 }
 }
