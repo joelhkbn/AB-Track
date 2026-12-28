@@ -179,11 +179,7 @@ public class Controller {
  }
  Match Reidentify(Pixels f,double dt) {
     Match none=new Match();
-    if(everStrong<3)return none;
-    double h=Math.Min(lostTime,3.0);
-    double predX=Box.X+Box.Width*.5+Clamp(vx*h,-140,140),predY=Box.Y+Box.Height*.5+Clamp(vy*h,-100,100);
-    double lastX=Box.X+Box.Width*.5,lastY=Box.Y+Box.Height*.5;
-    double tol=Math.Max(20,Box.Width*.60)+Math.Min(110,(Math.Abs(vx)+Math.Abs(vy))*lostTime*.6);
+    if(everStrong<3||ambiguityHold)return none;
     var peaks=new System.Collections.Generic.List<Match>();
     foreach(double sc in new double[]{.88,.94,1,1.06,1.12}) {
         int rw=(int)Math.Round(origW*sc),rh=(int)Math.Round(origH*rw/(double)origW);
@@ -218,11 +214,17 @@ public class Controller {
     var parts=Parts(f,best.R);
     if(best.Quality<.86||best.A<.86||best.C<.84||!parts.Reliable||parts.Strong<3||parts.TopTwo<.88)return none;
     if(second.Valid&&Separate(second.R,best.R)&&second.Quality>=best.Quality-.08)return none;
-    double cx=best.R.X+best.R.Width*.5,cy=best.R.Y+best.R.Height*.5;
-    double dLast=Math.Sqrt((cx-lastX)*(cx-lastX)+(cy-lastY)*(cy-lastY));
-    double dPred=Math.Sqrt((cx-predX)*(cx-predX)+(cy-predY)*(cy-predY));
-    if(Math.Min(dLast,dPred)>tol)return none;
     return best;
+ }
+ bool TryReidentify(Pixels f,double dt) {
+    var re=Reidentify(f,dt);
+    if(!re.Valid){relockCount=0;return false;}
+    if(relockCount>0&&Math.Abs(re.R.X-relockBox.X)<=6&&Math.Abs(re.R.Y-relockBox.Y)<=6&&Math.Abs(re.R.Width-relockBox.Width)<=4)relockCount++;
+    else{relockBox=re.R;relockCount=1;}
+    if(relockCount<2)return false;
+    Box=re.R;vx=vy=0;lost=0;lostTime=0;ambiguityHold=false;abruptHold=false;recover=holdMiss=0;stable=0;strongRun=0;relockCount=0;relockBox=Rectangle.Empty;
+    priorQuality=re.Quality;priorColor=re.C;State="TRACKING";Info="Target yang sama muncul lagi.";Score=re.Quality;AnchorColor=re.C;Emit=true;
+    return true;
  }
  Match FollowTurn(Pixels f,double dt,Match best,Match alt) {
     Match none=new Match();
@@ -300,17 +302,10 @@ public class Controller {
  public void Tick(Pixels f,double seconds){
   Emit=false;if(!Armed)return;Emit=true;double dt=Clamp(seconds,.005,.35);if(f.W!=w||f.H!=h){NoFrame();return;}if(State=="LOST"){
    lostTime+=dt;
-   var re=Reidentify(f,dt);
-   if(re.Valid){
-    if(relockCount>0&&Math.Abs(re.R.X-relockBox.X)<=6&&Math.Abs(re.R.Y-relockBox.Y)<=6&&Math.Abs(re.R.Width-relockBox.Width)<=4)relockCount++;
-    else{relockBox=re.R;relockCount=1;}
-    if(relockCount>=2){
-     Box=re.R;vx=vy=0;lost=0;lostTime=0;ambiguityHold=false;abruptHold=false;recover=holdMiss=0;stable=0;strongRun=0;relockCount=0;relockBox=Rectangle.Empty;
-     priorQuality=re.Quality;priorColor=re.C;State="TRACKING";Info="Target yang sama muncul lagi.";Score=re.Quality;AnchorColor=re.C;Emit=true;return;
-    }
-   }else relockCount=0;
+   if(TryReidentify(f,dt))return;
    Aim(Window.Wide,dt);return;
   }
+  if(State=="HOLD"&&TryReidentify(f,dt))return;
   Match alt;var best=Search(f,seconds,out alt);Score=best.Valid?best.Quality:0;AlternateScore=alt.Valid?alt.Quality:0;AnchorColor=best.Valid?best.C:0;PartsAgreed=0;AnchorParts=0;
   bool ambiguous=best.Valid&&alt.Valid&&alt.Quality>=best.Quality-.028&&alt.A>=best.A-.045&&alt.Quality>.69;
   bool localMatch=false,consistentWalk=false;

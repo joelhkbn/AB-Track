@@ -151,6 +151,20 @@ class WorshipChecks {
         Check(cut,"demo pulpit cuts off the WL lower body");
         Check(wrong==0&&on>=270&&recovered&&tr.State=="TRACKING","demo WL behind pulpit and after hiding tracked "+on+"/285 wrong="+wrong+" end="+tr.State);
     }
+    static void ReappearOtherSide() {
+        var tr=new Controller{ExternalMotion=true};
+        using(var b=Scene(160,34,0,0,true)) tr.Lock(new Pixels(b),new Rectangle(143,58,34,50));
+        for(int i=0;i<5;i++)using(var b=Scene(160,34,0,0,true)) tr.Tick(new Pixels(b),.125);
+        for(int i=0;i<25;i++)using(var b=Scene(160,34,0,0,false)) tr.Tick(new Pixels(b),.125);
+        bool lost=tr.State=="LOST";
+        int on=0;
+        for(int i=0;i<12;i++)using(var b=Scene(40,34,0,0,true)){
+            tr.Tick(new Pixels(b),.125);
+            double dx=tr.Box.X+.5*tr.Box.Width-40;
+            if(tr.State=="TRACKING"&&Math.Abs(dx)<=9)on++;
+        }
+        Check(lost&&on>=8,"same person reappearing from the other side is re-tracked tracked="+on+"/12 end="+tr.State);
+    }
     static void Safety() {
         var c=new Controller{ExternalMotion=true};
         using(var b=Scene(120,34,0,0,true)) c.Lock(new Pixels(b),new Rectangle(103,58,34,50));
@@ -160,7 +174,7 @@ class WorshipChecks {
         using(var b=Scene(120,34,0,3,false))c.Tick(new Pixels(b),.125);
         Check(c.State=="HOLD","no jump to similar person 31px away when speaker disappears");
         for(int i=0;i<23;i++)using(var b=Scene(120,34,0,3,false))c.Tick(new Pixels(b),.125);
-        Check(c.State=="LOST","no automatic re-lock");
+        Check(c.State=="TRACKING"&&Math.Abs(c.Box.X+c.Box.Width*.5-151)<4,"identical appearance is re-tracked after confirmation");
     }
     sealed class Photo:IObs {
         readonly Fake inner=new Fake();
@@ -212,6 +226,7 @@ class WorshipChecks {
         foreach(int speed in new[]{3,4,6}) {Walk(1,true,true,speed);Walk(-1,true,true,speed);}
         StationaryTurn();DecoyPasses();DecoyCrosses();
         DemoPulpit();
+        ReappearOtherSide();
         foreach(int speed in new[]{3,4,5,6}) {DecoyAhead(speed,34);DecoyAhead(speed,40);}
         return failed==0?0:1;
     }

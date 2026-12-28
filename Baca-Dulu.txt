@@ -1,6 +1,6 @@
 ﻿AB Track 0.8.3
 Pilih WL saat belum berhimpitan. Tarik kotak rapat mencakup kepala dan dada, lalu Kunci pilihan.
-Jika tertutup atau ragu, gunakan Tahan atau Lebar. Setelah LOST, aplikasi tetap mencari orang yang sama (warna, baju, bentuk tubuh); kalau orang itu muncul lagi, target dikunci ulang otomatis. Kalau yang muncul orang lain, pilih ulang manual.
+Jika tertutup atau ragu, gunakan Tahan atau Lebar. Setelah LOST, aplikasi tetap mencari orang yang sama (warna, baju, bentuk tubuh); kalau orang itu muncul lagi dari sisi mana pun, target dikunci ulang otomatis. Kalau yang muncul orang lain, pilih ulang manual.
 Bingkai turun sekitar 5% tinggi tayangan jika masih ada ruang. Zoom 1,3x memberi ruang tambahan.
 Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 dulu.
 Uji di gladi. Hasil pelacakan bergantung pada cahaya, jarak, dan kemiripan pakaian.
