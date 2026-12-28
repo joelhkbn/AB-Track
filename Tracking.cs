@@ -212,7 +212,7 @@ public class Controller {
     }
     if(!best.Valid)return none;
     var parts=Parts(f,best.R);
-    if(best.Quality<.86||best.A<.86||best.C<.84||!parts.Reliable||parts.Strong<3||parts.TopTwo<.88)return none;
+    if(best.Quality<.86||best.A<.86||best.C<.84||!parts.Reliable||(parts.Strong<3&&!(parts.Head>=.90&&parts.Middle>=.90&&parts.ColorHead>=.85&&parts.ColorMiddle>=.85&&parts.Lower>=.62&&parts.ColorLower>=.80))||parts.TopTwo<.88)return none;
     if(second.Valid&&Separate(second.R,best.R)&&second.Quality>=best.Quality-.08)return none;
     return best;
  }
