@@ -165,6 +165,20 @@ class WorshipChecks {
         }
         Check(lost&&on>=8,"same person reappearing from the other side is re-tracked tracked="+on+"/12 end="+tr.State);
     }
+    static void LongHold() {
+        var tr=new Controller{ExternalMotion=true,HoldSeconds=6};
+        using(var b=Scene(120,34,0,0,true)) tr.Lock(new Pixels(b),new Rectangle(103,58,34,50));
+        for(int i=0;i<5;i++)using(var b=Scene(120,34,0,0,true)) tr.Tick(new Pixels(b),.125);
+        for(int i=0;i<32;i++)using(var b=Scene(120,34,0,0,false)) tr.Tick(new Pixels(b),.125);
+        bool held=tr.State=="HOLD";
+        for(int i=0;i<8;i++)using(var b=Scene(120,34,0,0,true)) tr.Tick(new Pixels(b),.125);
+        Check(held&&tr.State=="TRACKING","hold above 3s stays HOLD at 4s and recovers");
+        var late=new Controller{ExternalMotion=true,HoldSeconds=6};
+        using(var b=Scene(120,34,0,0,true)) late.Lock(new Pixels(b),new Rectangle(103,58,34,50));
+        for(int i=0;i<5;i++)using(var b=Scene(120,34,0,0,true)) late.Tick(new Pixels(b),.125);
+        for(int i=0;i<56;i++)using(var b=Scene(120,34,0,0,false)) late.Tick(new Pixels(b),.125);
+        Check(late.State=="LOST","hold above 3s still latches LOST after 7s");
+    }
     static void Safety() {
         var c=new Controller{ExternalMotion=true};
         using(var b=Scene(120,34,0,0,true)) c.Lock(new Pixels(b),new Rectangle(103,58,34,50));
@@ -227,6 +241,7 @@ class WorshipChecks {
         StationaryTurn();DecoyPasses();DecoyCrosses();
         DemoPulpit();
         ReappearOtherSide();
+        LongHold();
         foreach(int speed in new[]{3,4,5,6}) {DecoyAhead(speed,34);DecoyAhead(speed,40);}
         return failed==0?0:1;
     }

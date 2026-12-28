@@ -36,6 +36,8 @@ Kalau target hilang (HOLD/LOST), pelacak tetap nyimpen data penampilan target da
 
 Demo offline sekarang nunjukin WL jalan ke belakang mimbar dan kepotong (mimbar digambar di depan figur), terus menghilang sekitar 2 detik dan muncul lagi. `WorshipChecks.cs` nambah uji `DemoPulpit`: WL tetap diikuti 284/285 frame, `wrong=0`, dan terkunci lagi setelah muncul. Ada juga `ReappearOtherSide`: WL yang muncul lagi dari sisi lain frame langsung dikunci ulang.
 
+Setelan **Tahan (dtk)** sekarang bisa diatur 0,75-10 detik (sebelumnya mentok 3 detik di UI dan di clamp tracker). Uji `LongHold`: dengan Tahan 6 detik, target yang hilang 4 detik masih HOLD dan pulih, sedangkan yang hilang 7 detik tetap LOST.
+
 Yang masih perlu dicek: gladi pakai kamera ibadah asli. Uji simulasi itu siluetnya menyempit horizontal (termasuk kepala), sedangkan putaran badan asli nggak mengecilkan kepala. Jadi hasil gladi tetap acuan utama.
 
 Batasan yang diketahui: kalau WL ketutup pas banget ada singer lain yang nyaris identik berdiri di posisi prediksi (misalnya singer diam di sebelah WL pas WL lewat), pelacak masih bisa pindah ke singer itu sebelum sempat LOST. Ini perilaku lama, bukan regresi dari perbaikan ini; tes `hidden WL + decoy` kecepatan 3 masih salah target, sedangkan kecepatan 4-6 sudah benar LOST. Karena re-identifikasi sekarang jalan di seluruh frame, orang lain yang tampilannya identik juga bisa dikunci ulang setelah konfirmasi 2 frame (uji Safety: HOLD dulu di tick pertama, lalu dikunci ulang). Jangan diakalin dengan nurunin ambang; butuh model penampilan yang lebih kuat (wajah/badge) atau riwayat gerak.

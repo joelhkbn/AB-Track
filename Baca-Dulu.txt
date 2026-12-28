@@ -27,7 +27,7 @@ TRACKING KAMERA 0.8.3
   Bagian yang diredupkan dan tanda sudut target hanya muncul di Preview.
 - Koneksi OBS membuka port, password WebSocket, Detail tracking dan Sumber OBS.
   Setelah terhubung, klik Koneksi OBS untuk membuka panel ini lagi.
-- Setelan memuat Kepekaan, Tahan (dtk), dan Gerak. Klik roda gigi
+- Setelan memuat Kepekaan, Tahan (dtk) 0,75-10 detik, dan Gerak. Klik roda gigi
   sekali lagi untuk menutup. Zoom tetap tersedia di bawah Preview.
 
 SATU KAMERA, DUA TAMPILAN

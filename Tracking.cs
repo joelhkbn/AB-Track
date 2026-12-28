@@ -148,7 +148,7 @@ public class Controller {
  static double Axis(double pos,double target,ref double velocity,double maxV,double accel,double dt){double d=target-pos;if(Math.Abs(d)<.00012){velocity=0;return target;}double direction=Math.Sign(d);if(velocity*direction<0){velocity=Approach(velocity,0,accel*2.1*dt);return pos+velocity*dt;}double desired=direction*Math.Min(maxV,Math.Min(Math.Abs(d)*6.2,Math.Sqrt(2*accel*Math.Abs(d))));velocity=Approach(velocity,desired,accel*dt);double delta=velocity*dt;if(Math.Abs(delta)>=Math.Abs(d)){velocity=0;return target;}return pos+delta;}
  public bool AdvanceMotion(double elapsed){if(!MotionPending)return false;double dt=Clamp(elapsed,.003,.105);double factor=State=="DEGRADED"?.55:1;var old=View;double z=Axis(old.Z,Goal.Z,ref zoomV,1.16*factor,3.7*factor,dt);z=Clamp(z,1,2);double m=.5/z,tx=Clamp(Goal.X,m,1-m),ty=Clamp(Goal.Y,m,1-m);double x=Axis(old.X,tx,ref panVX,.70*factor,2.5*factor,dt),y=Axis(old.Y,ty,ref panVY,.62*factor,2.4*factor,dt);double nx=Clamp(x,m,1-m),ny=Clamp(y,m,1-m);if(nx!=x)panVX=0;if(ny!=y)panVY=0;View=new Window(nx,ny,z);return Math.Abs(old.X-nx)+Math.Abs(old.Y-ny)+Math.Abs(old.Z-z)>.000001;}
  void Hold(double seconds,double dt,bool ambiguous){if(State!="HOLD"){recover=holdMiss=0;lost=0;ambiguityHold=false;}if(ambiguous)ambiguityHold=true;State="HOLD";StopMotion();stable=0;strongRun=0;lost+=Math.Max(.005,seconds);lostTime+=Math.Max(.005,seconds);Info=ambiguous?"Ada sumber mirip. Framing ditahan.":"Target meragukan. Menunggu target yang sama.";
-  if(lost>=Clamp(HoldSeconds,.75,3.0)){State="LOST";Info="Target hilang. Kembali lebar; pilih ulang.";Aim(Window.Wide,dt);}}
+  if(lost>=Clamp(HoldSeconds,.75,10.0)){State="LOST";Info="Target hilang. Kembali lebar; pilih ulang.";Aim(Window.Wide,dt);}}
  // The outside of the initial box can contain a neighbouring singer.
  // Check the central head and shirt samples independently against the locked appearance.
  bool CoreVisible(Pixels f,Rectangle r) {
@@ -332,7 +332,7 @@ public class Controller {
   bool good=best.Valid&&(localMatch?best.Quality>=.60&&best.A>=.58&&best.C>=.70:best.Quality>=threshold&&best.A>=threshold-.06&&best.C>=.56)&&!ambiguous;bool reconfirm=State=="DEGRADED"&&good&&(best.C<priorColor-.075||best.A<priorQuality-.095);if(reconfirm)good=false;
   bool weak=false;PartMatch part=new PartMatch();
   // Low whole-box confidence alone is not enough to take control. Two immutable local anchors, motion and uniqueness must agree.
-  if(!ambiguous&&(!good||abrupt)&&(continuing||State=="HOLD")&&everStrong>=3&&!ambiguityHold&&!abruptHold&&weakSpan<Clamp(HoldSeconds+.65,1.4,3.0)){
+  if(!ambiguous&&(!good||abrupt)&&(continuing||State=="HOLD")&&everStrong>=3&&!ambiguityHold&&!abruptHold&&weakSpan<Clamp(HoldSeconds+.65,1.4,10.0)){
    var partial=FindPartial(f,best,alt,dt,out part);
    if(partial.Valid){bool maskedPart=(part.Head<.66||part.Middle<.66||part.Lower<.66);
     if((!abrupt&&!reconfirm)||maskedPart&&part.TopTwo>=.85&&part.Strong>=2){best=partial;weak=true;good=false;Score=best.Quality;AnchorColor=best.C;PartsAgreed=part.Strong;AnchorParts=part.TopTwo;}}
