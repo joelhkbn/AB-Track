@@ -13,7 +13,7 @@ set "FILES=Form.cs Tracking.cs Obs.cs Tests.cs QualityTests.cs Studio.cs"
 "%CSC%" %FLAGS% /target:winexe "/out:%DEST%\AB-Track-0.8.3.exe" %FILES% || exit /b 1
 echo %DEST%\AB-Track-0.8.3.exe
 if /i not "%~1"=="test" exit /b 0
-for %%T in (UiChecks DemoChecks) do (
+for %%T in (UiChecks DemoChecks WorshipChecks) do (
   "%CSC%" %FLAGS% /target:exe /main:%%T "/out:%DEST%\%%T.exe" %FILES% %%T.cs || exit /b 1
   "%DEST%\%%T.exe" || exit /b 1
 )

@@ -27,7 +27,7 @@ class WorshipChecks {
         g.FillRectangle(singer?Brushes.Goldenrod:Brushes.Khaki,23,26,7,5);
         g.Restore(state);
     }
-    static Bitmap Scene(int center,int width,int direction,int crowd,bool visible) {
+    static Bitmap Scene(int center,int width,int direction,int crowd,bool visible,int decoyCenter=-999,int decoyWidth=34,int decoyDir=0) {
         using(var raw=new Bitmap(320,180))
         using(var g=Graphics.FromImage(raw))
         using(var stream=new MemoryStream()) {
@@ -37,6 +37,7 @@ class WorshipChecks {
             if(crowd==1)foreach(int x in new[]{31,118,161,206,295})Person(g,x,34,0,true);
             if(crowd==2)Person(g,center-29,34,0,false);
             if(crowd==3)Person(g,center+31,34,0,false);
+            if(decoyCenter>-900)Person(g,decoyCenter,decoyWidth,decoyDir,false);
             if(visible)Person(g,center,width,direction,false);
             raw.Save(stream,ImageFormat.Jpeg);stream.Position=0;
             using(var b=new Bitmap(stream))return new Bitmap(b);
@@ -63,9 +64,69 @@ class WorshipChecks {
                     Console.WriteLine("{0} gt={1}/{2} box={3}/{4} dx={5} {6} score={7:F2} alt={8:F2} col={9:F2}",i,center,width,tr.Box.X,tr.Box.Width,dx,tr.State,tr.Score,tr.AlternateScore,tr.AnchorColor);
             }
         }
-        if(speed!=5){Check(wrong==0,name+" speed="+speed+" tracked="+on+"/46 wrong="+wrong+" end="+tr.State);return;}
-        Check(on>=43&&wrong==0&&tr.State=="TRACKING",name+" tracked "+on+"/46 wrong="+wrong+" end="+tr.State);
+        Check(on>=43&&wrong==0&&tr.State=="TRACKING",name+(speed!=5?" speed="+speed:"")+" tracked "+on+"/46 wrong="+wrong+" end="+tr.State);
         if(!crowd&&!turn)Check(lag>=12&&error/lag<7.5,name+" mean pan lag="+(error/Math.Max(1,lag)).ToString("F2")+" px");
+    }
+    static int TurnWidth(int i){return 34-Math.Max(0,Math.Min(15,Math.Min((i-9)*3,(36-i)*3)));}
+    static void StationaryTurn() {
+        var tr=new Controller{ExternalMotion=true};
+        int on=0,wrong=0;
+        for(int i=0;i<=46;i++){
+            int center=160,width=TurnWidth(i);
+            using(var b=Scene(center,width,width<=25?1:0,1,true)){
+                if(i==0){tr.Lock(new Pixels(b),new Rectangle(center-17,58,34,50));continue;}
+                tr.Tick(new Pixels(b),.125);
+                for(int k=0;k<4;k++)tr.AdvanceMotion(.03125);
+                double dx=tr.Box.X+.5*tr.Box.Width-center;
+                if(tr.State=="TRACKING"||tr.State=="DEGRADED"){if(Math.Abs(dx)>9)wrong++;else on++;}
+            }
+        }
+        Check(on>=40&&wrong==0,"stationary turn tracked "+on+"/46 wrong="+wrong+" end="+tr.State);
+    }
+    static void DecoyPasses() {
+        var tr=new Controller{ExternalMotion=true};
+        int on=0,wrong=0;
+        for(int i=0;i<=46;i++){
+            int center=160,decoy=90+i*3;
+            using(var b=Scene(center,34,0,1,true,decoy,34,0)){
+                if(i==0){tr.Lock(new Pixels(b),new Rectangle(center-17,58,34,50));continue;}
+                tr.Tick(new Pixels(b),.125);
+                for(int k=0;k<4;k++)tr.AdvanceMotion(.03125);
+                double dx=tr.Box.X+.5*tr.Box.Width-center;
+                if(tr.State=="TRACKING"||tr.State=="DEGRADED"){if(Math.Abs(dx)>9)wrong++;else on++;}
+            }
+        }
+        Check(wrong==0,"similar singer passes stationary WL wrong="+wrong+" tracked="+on+"/46 end="+tr.State);
+    }
+    static void DecoyCrosses() {
+        var tr=new Controller{ExternalMotion=true};
+        int on=0,wrong=0;
+        for(int i=0;i<=46;i++){
+            int center=160+(Math.Max(0,i-6)*4-4*20),decoy=300-i*4;
+            using(var b=Scene(center,34,0,1,true,decoy,34,0)){
+                if(i==0){tr.Lock(new Pixels(b),new Rectangle(center-17,58,34,50));continue;}
+                tr.Tick(new Pixels(b),.125);
+                for(int k=0;k<4;k++)tr.AdvanceMotion(.03125);
+                double dx=tr.Box.X+.5*tr.Box.Width-center;
+                if(tr.State=="TRACKING"||tr.State=="DEGRADED"){if(Math.Abs(dx)>9)wrong++;else on++;}
+            }
+        }
+        Check(wrong==0,"similar singer crosses walking WL wrong="+wrong+" tracked="+on+"/46 end="+tr.State);
+    }
+    static void DecoyAhead(int speed,int gap) {
+        var tr=new Controller{ExternalMotion=true};
+        int on=0,wrong=0;
+        for(int i=0;i<=46;i++){
+            int center=160+(Math.Max(0,i-6)*speed-speed*20),width=TurnWidth(i),decoy=center+gap;
+            using(var b=Scene(center,width,width<=25?1:0,1,true,decoy,width,width<=25?1:0)){
+                if(i==0){tr.Lock(new Pixels(b),new Rectangle(center-17,58,34,50));continue;}
+                tr.Tick(new Pixels(b),.125);
+                for(int k=0;k<4;k++)tr.AdvanceMotion(.03125);
+                double dx=tr.Box.X+.5*tr.Box.Width-center;
+                if(tr.State=="TRACKING"||tr.State=="DEGRADED"){if(Math.Abs(dx)>9)wrong++;else on++;}
+            }
+        }
+        Check(on>=40&&wrong==0&&tr.State=="TRACKING","similar singer ahead gap="+gap+" speed="+speed+" tracked "+on+"/46 wrong="+wrong+" end="+tr.State);
     }
     static void Safety() {
         var c=new Controller{ExternalMotion=true};
@@ -126,6 +187,8 @@ class WorshipChecks {
         PhotoCheck();SharpPreview();Safety();
         foreach(int dir in new[]{1,-1}) {Walk(dir,false,false); Walk(dir,true,false);Walk(dir,false,true);Walk(dir,true,true);}
         foreach(int speed in new[]{3,4,6}) {Walk(1,true,true,speed);Walk(-1,true,true,speed);}
+        StationaryTurn();DecoyPasses();DecoyCrosses();
+        foreach(int speed in new[]{3,4,5,6}) {DecoyAhead(speed,34);DecoyAhead(speed,40);}
         return failed==0?0:1;
     }
 }

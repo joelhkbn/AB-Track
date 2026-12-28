@@ -179,48 +179,61 @@ public class Controller {
     int rh=Box.Height;
     int front=(int)Math.Round(origW*rh/(double)origH);
     int margin=Math.Min(10,Math.Max(5,front/5));
-    var local=new Match{Rank=-2};
-    foreach(double factor in new double[]{.55,.63,.72,.81,.91,1.0}) {
-        int rw=Math.Max(12,(int)Math.Round(front*factor));
-        if(rw<Box.Width*.70 || rw>Box.Width*1.24)continue;
+    bool narrow=Box.Width<front*.90;
+    int wMin=Math.Max(12,(int)Math.Round(front*.50));
+    int wMax=Math.Max(wMin,Math.Min(front,(int)Math.Round(Box.Width*(narrow?1.35:1.24))));
+    var seeds=new System.Collections.Generic.List<Match>();
+    for(int rw=wMin;rw<=wMax;rw++) {
         int x0=(int)Math.Round(px-rw*.5),y0=(int)Math.Round(py-rh*.5);
+        Match wbest=new Match{Rank=-2};
         for(int yy=-2;yy<=2;yy+=2)for(int xx=-margin;xx<=margin;xx+=2) {
             var rect=new Rectangle(x0+xx,y0+yy,rw,rh);
             if(!In(rect))continue;
             var m=Eval(f,rect,px,py,margin);
-            if(m.Valid) {
-                m.Rank-=.08*Math.Abs(Math.Log(rect.Width/(double)Box.Width))+.020*PredictionError(rect,dt);
-                if(m.Rank>local.Rank)local=m;
-            }
+            if(!m.Valid)continue;
+            double ratio=rect.Width/(double)Box.Width;
+            m.Rank-=(ratio<1?.06:.12)*Math.Abs(Math.Log(ratio))+.008*PredictionError(rect,dt);
+            if(m.Rank>wbest.Rank)wbest=m;
         }
+        if(wbest.Valid)seeds.Add(wbest);
+    }
+    if(seeds.Count==0)return none;
+    Match local=new Match{Rank=-2};double bestScore=-9;PartMatch localParts=new PartMatch();
+    foreach(var seed in seeds) {
+        Match rbest=seed;
+        for(int x=seed.R.X-1;x<=seed.R.X+1;x++)for(int y=seed.R.Y-1;y<=seed.R.Y+1;y++){
+            var rect=new Rectangle(x,y,seed.R.Width,seed.R.Height);
+            if(!In(rect))continue;
+            var m=Eval(f,rect,px,py,margin);
+            if(!m.Valid)continue;
+            double ratio=rect.Width/(double)Box.Width;
+            m.Rank-=(ratio<1?.06:.12)*Math.Abs(Math.Log(ratio))+.008*PredictionError(rect,dt);
+            if(m.Rank>rbest.Rank)rbest=m;
+        }
+        var pp=Parts(f,rbest.R);
+        double ratio2=rbest.R.Width/(double)Box.Width;
+        double sc=.50*rbest.Quality+.50*pp.TopTwo-(ratio2<1?.06:.12)*Math.Abs(Math.Log(ratio2))-.008*PredictionError(rbest.R,dt);
+        if(sc>bestScore){bestScore=sc;local=rbest;localParts=pp;}
     }
     if(!local.Valid)return none;
-    var seed=local.R;
-    for(int x=seed.X-1;x<=seed.X+1;x++)for(int y=seed.Y-1;y<=seed.Y+1;y++){
-        var rect=new Rectangle(x,y,seed.Width,seed.Height);
-        if(!In(rect))continue;
-        var m=Eval(f,rect,px,py,margin);
-        if(m.Valid) {
-                m.Rank-=.08*Math.Abs(Math.Log(rect.Width/(double)Box.Width))+.020*PredictionError(rect,dt);
-                if(m.Rank>local.Rank)local=m;
-            }
-    }
     if(local.C<.74 || PredictionError(local.R,dt)>margin+1)return none;
-    var parts=Parts(f,local.R);
+    var parts=localParts;
     bool alongPath=FollowsPath(local,dt);
     bool core=alongPath && parts.Head>.55 && parts.TopTwo>.70 && local.C>.78 && CoreVisible(f,local.R);
     bool profile=core || alongPath && Box.Width<front*.82 && Math.Abs(local.R.Width-Box.Width)<=3 &&
         parts.Head>.60 && parts.TopTwo>.72 && parts.ColorHead>.74 && Math.Min(parts.ColorMiddle,parts.ColorLower)>.70 && parts.ColorMiddle+parts.ColorLower>1.48 && local.C>.76;
     bool steady=alongPath && parts.Reliable && parts.TopTwo>=.86 && local.C>.78;
-    if(local.Quality<(core?.67:profile?.70:steady?.74:.81) || local.A<(core?.66:profile?.69:steady?.73:.80))return none;
+    bool path=alongPath && local.C>=.74 && local.Quality>=.60 && local.A>=.58 && parts.TopTwo>=.68 &&
+        ((parts.Head>=.55?1:0)+(parts.Middle>=.65?1:0)+(parts.Lower>=.60?1:0))>=2;
+    if(!path && (local.Quality<(core?.67:profile?.70:steady?.74:.81) || local.A<(core?.66:profile?.69:steady?.73:.80)))return none;
     bool headAndShirt=alongPath && parts.Head>.84 && parts.ColorHead>.78 &&
                        Math.Max(parts.ColorMiddle,parts.ColorLower)>.75 && parts.TopTwo>.79;
-    if(!profile && !headAndShirt && (!parts.Reliable || parts.TopTwo<.82 || parts.Head<.68))return none;
+    if(!path && !profile && !headAndShirt && (!parts.Reliable || parts.TopTwo<.82 || parts.Head<.68))return none;
     foreach(var rival in new[]{best,alt}) {
         if(!rival.Valid || !Separate(rival.R,local.R) || rival.Quality<local.Quality-.08)continue;
         // A similar jersey is not a reason to move away from a clear, continuous trajectory.
-        if(PredictionError(rival.R,dt)<Math.Max(Box.Width*.40,margin*1.8) ||
-           PredictionError(local.R,dt)>margin || (!alongPath && local.Quality<.88 && !(parts.TopTwo>.91 && local.C>.90 && local.Quality>.86)) || local.C<(alongPath?.76:.80) ||
+        if((alongPath ? PredictionError(rival.R,dt)<PredictionError(local.R,dt)-1 : PredictionError(rival.R,dt)<Math.Max(Box.Width*.40,margin*1.8)) ||
+           PredictionError(local.R,dt)>margin || (!alongPath && local.Quality<.88 && !(parts.TopTwo>.91 && local.C>.90 && local.Quality>.86)) || local.C<(alongPath?.74:.80) ||
            (Math.Abs(vx)*dt<1 && Math.Abs(local.R.X+local.R.Width*.5-Box.X-Box.Width*.5)<2))
             return none;
     }
@@ -228,7 +241,7 @@ public class Controller {
  }
  bool FollowsPath(Match m,double dt) {
     double dx=m.R.X+.5*m.R.Width-Box.X-.5*Box.Width;
-    return Math.Abs(vx)*dt>1.5 && dx*vx>0 && PredictionError(m.R,dt)<=Math.Max(3,Box.Width*.12);
+    return Math.Abs(vx)*dt>1.0 && dx*vx>0 && PredictionError(m.R,dt)<=Math.Max(4,Box.Width*.14);
  }
 
  public void Tick(Pixels f,double seconds){
@@ -241,7 +254,7 @@ public class Controller {
   if(ambiguous || distant || best.Quality<.925 || alt.Quality>best.Quality-.08 || Box.Width*origH<Box.Height*origW*.91) {
     var candidate=FollowTurn(f,dt,best,alt);
     consistentWalk=candidate.Valid && (FollowsPath(candidate,dt) || (candidate.Quality>.86 && candidate.C>.90 && PredictionError(candidate.R,dt)<=Math.Max(6,Box.Width*.21)));
-    if(candidate.Valid && (ambiguous || distant || candidate.Quality>best.Quality+.012 || consistentWalk && (candidate.Quality>=best.Quality-.025 || PredictionError(best.R,dt)>Box.Width*.22))) {
+    if(candidate.Valid && (ambiguous || distant || candidate.Quality>best.Quality+.012 || consistentWalk && (candidate.Quality>=best.Quality-.05 || PredictionError(best.R,dt)>Box.Width*.22))) {
         best=candidate;localMatch=true;ambiguous=false;
         Score=best.Quality;AnchorColor=best.C;
     }
@@ -256,7 +269,7 @@ public class Controller {
   double threshold=Sensitivity==0?.76:Sensitivity==2?.64:.67;
   bool continuing=State=="TRACKING"||State=="DEGRADED";
   bool abrupt=!(localMatch && consistentWalk) && State=="TRACKING"&&everStrong>=6&&priorQuality>.91&&best.Valid&&best.Quality<priorQuality-.105&&best.C<priorColor-.037;
-  bool good=best.Valid&&best.Quality>=threshold&&best.A>=threshold-.06&&best.C>=.56&&!ambiguous;bool reconfirm=State=="DEGRADED"&&good&&(best.C<priorColor-.075||best.A<priorQuality-.095);if(reconfirm)good=false;
+  bool good=best.Valid&&(localMatch?best.Quality>=.60&&best.A>=.58&&best.C>=.70:best.Quality>=threshold&&best.A>=threshold-.06&&best.C>=.56)&&!ambiguous;bool reconfirm=State=="DEGRADED"&&good&&(best.C<priorColor-.075||best.A<priorQuality-.095);if(reconfirm)good=false;
   bool weak=false;PartMatch part=new PartMatch();
   // Low whole-box confidence alone is not enough to take control. Two immutable local anchors, motion and uniqueness must agree.
   if(!ambiguous&&(!good||abrupt)&&(continuing||State=="HOLD")&&everStrong>=3&&!ambiguityHold&&!abruptHold&&weakSpan<Clamp(HoldSeconds+.65,1.4,3.0)){

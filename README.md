@@ -16,15 +16,21 @@ Gunakan OBS lokal hanya saat gladi. Pertahankan nama scene `CunTrack - Frame`. H
 
 ## Lanjutkan pengembangan di sini
 
-**Prioritas berikutnya adalah menjaga kunci WL saat melewati singer berseragam.** Uji gerak kiri dan kanan, perubahan arah badan, orang yang tertutup, serta kandidat yang tampak sama. Pertahankan HOLD saat identitas meragukan dan minta kunci ulang setelah LOST. Jangan mengatasi kegagalan dengan mengendurkan semua ambang pencocokan sekaligus.
+**Kunci WL saat melewati singer berseragam sudah lolos di uji sintetis.** `FollowTurn` kini mencari semua lebar dari 50% lebar depan sampai lebar kotak saat ini (maksimal 135% saat siluet menyempit), memilih kandidat dengan skor gabungan kualitas dan bagian tubuh, lalu menerima kandidat yang bergerak searah lintasan (`alongPath`) bila warna dan sedikitnya dua dari tiga bagian tubuh masih cocok. Pada uji sintetis, WL diikuti 46/46 frame di kedua arah untuk kecepatan 3, 4, 5 dan 6 piksel per frame, termasuk saat berputar badan dan melewati singer berseragam. `WorshipChecks.cs` memakai ambang yang sama untuk semua variasi: `tracked >= 43/46`, `wrong == 0`, `end == TRACKING`. `Build.cmd test` ikut menjalankan suite WL.
 
-Pada uji sintetis 0.8.3, WL tetap diikuti sepanjang 46 frame di kedua arah saat berputar pada kecepatan 5 piksel per frame. Lima dari enam variasi tambahan pada kecepatan 3, 4 dan 6 berakhir LOST. **PASS pada variasi tambahan hanya memeriksa bahwa tidak ada frame yang tercatat salah target.** Bandingkan juga nilai `tracked`, `wrong` dan `end`. Uji ini belum mewakili kamera ibadah sebenarnya.
+Prioritas berikutnya adalah verifikasi di gladi dengan kamera ibadah sebenarnya: gerak kiri dan kanan, perubahan arah badan, orang yang tertutup, serta kandidat yang tampak sama. Pertahankan HOLD saat identitas meragukan dan minta kunci ulang setelah LOST. Jangan mengatasi kegagalan dengan mengendurkan semua ambang pencocokan sekaligus.
 
-Mulai dengan tes regresi di `WorshipChecks.cs` untuk durasi kunci pada variasi tersebut. Buktikan tes gagal sebelum mengubah `Tracking.cs`. Pertahankan pengujian orang serupa dan larangan mengambil target baru setelah LOST. Jangan menurunkan batas kelulusan yang ada.
+Catatan: uji sintetis memakai siluet yang menyempit horizontal (termasuk kepala). Putaran badan nyata tidak mengecilkan kepala, jadi hasil gladi tetap acuan utama. Ide pengembangan berikutnya: bank template multi-pose (depan/samping) dengan verifikasi mundur, part ternormalisasi, dan margin terhadap kandidat rival (`alt`).
+
+`WorshipChecks.cs` juga memuat uji tambahan: WL diam berputar badan, singer mirip lewat di depan WL diam, singer mirip menyilang WL berjalan, dan singer mirip berjalan 34/40 px di depan WL pada kecepatan 3-6. Semua lulus.
+
+Batasan yang diketahui: bila WL tertutup tepat saat ada singer lain yang hampir identik berdiri di posisi prediksi (misalnya singer diam di sebelah WL saat WL lewat), pelacak masih bisa berpindah ke singer itu karena warna dan bagian tubuhnya nyaris sama. Ini perilaku lama, bukan regresi perbaikan ini; uji `hidden WL + decoy` kecepatan 3 masih salah target. Jangan mengatasinya dengan menurunkan ambang; perlu model penampilan yang lebih kuat (wajah/badge) atau riwayat gerak.
+
+Trade-off perbaikan ini: gate `alongPath` menerima kandidat dengan kualitas lebih rendah (Q>=.60, A>=.58) saat siluet menyempit dan bergerak searah lintasan, dan `abrupt` ditekan saat `localMatch && consistentWalk`. Mitigasinya: cek rival, `C>=.70` di `good`, dan `C>=.74` di `FollowTurn`.
 
 ### Uji WL terpisah
 
-`Build.cmd test` belum menjalankan suite WL. Dari Command Prompt di akar repo, gunakan perintah berikut dengan compiler Framework64. Ganti Framework64 dengan Framework jika memakai Windows 32-bit.
+`Build.cmd test` sudah menjalankan `WorshipChecks`. Untuk menjalankan suite WL saja dari Command Prompt di akar repo, gunakan perintah berikut dengan compiler Framework64. Ganti Framework64 dengan Framework jika memakai Windows 32-bit.
 
 ```bat
 if not exist bin mkdir bin
