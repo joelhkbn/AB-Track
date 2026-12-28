@@ -1,6 +1,6 @@
 ﻿AB Track 0.8.3
 Pilih WL saat belum berhimpitan. Tarik kotak rapat mencakup kepala dan dada, lalu Kunci pilihan.
-Saat HOLD atau LOST, aplikasi mencari pola awal di seluruh gambar. Butuh dua gambar berurutan yang cocok. Kalau muncul pesan dua target mirip, pilih ulang manual.
+Saat HOLD atau LOST, aplikasi mencari pola awal di seluruh gambar. Butuh dua gambar berurutan yang cocok. Orang yang sama dikunci ulang otomatis walau muncul dari sisi lain. Kalau muncul pesan dua target mirip, pilih ulang manual.
 Bingkai turun sekitar 5% tinggi tayangan jika masih ada ruang. Zoom 1,3x memberi ruang tambahan.
 Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 dulu.
 Uji di gladi. Hasil pelacakan bergantung pada cahaya, jarak, dan kemiripan pakaian.

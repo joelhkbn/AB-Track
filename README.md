@@ -51,7 +51,7 @@ Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak 
 
 Tes memakai gambar sintetis dan WebSocket simulasi. `RecoveryChecks` menjalankan loop Demo dari EXE pada interval simulasi 125 ms. Di tick 235 WL hilang. Di tick 250 pola awal cocok lagi. Di tick 251 aplikasi kembali mengikuti. Status sebelum konfirmasi tergantung lama kehilangan dan nilai Tahan.
 
-Untuk kunci ulang, ambang Q dan A minimal 0,86, C minimal 0,84 dan TopTwo minimal 0,88. Ketiga bagian harus kuat, dengan satu pengecualian sempit untuk bagian bawah yang sedikit tertutup saat kepala dan dada sangat cocok. Kalau selisih dengan kandidat lain paling banyak 0,08, operator harus memilih ulang. Semua tes ini tetap perlu dilengkapi gladi kamera asli.
+Untuk kunci ulang, ambang Q dan A minimal 0,86, C minimal 0,84 dan TopTwo minimal 0,88. Ketiga bagian harus kuat, dengan pengecualian sempit untuk bagian bawah yang tertutup mimbar saat kepala dan baju atas masih sangat cocok. Baju polos tanpa tekstur dinilai dari warna. Kandidat lain baru dianggap kembar kalau selisih Q paling banyak 0,028, A paling banyak 0,045, Q di atas 0,69, dan tubuhnya juga cocok; kalau begitu operator harus memilih ulang. Semua tes ini tetap perlu dilengkapi gladi kamera asli.
 
 ### Jalanin tes WL doang
 
