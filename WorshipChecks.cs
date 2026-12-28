@@ -13,13 +13,14 @@ class WorshipChecks {
         Console.WriteLine((ok?"PASS ":"FAIL ")+message);
         if(!ok)failed++;
     }
-    static void Person(Graphics g,int cx,int width,int dir,bool singer) {
+    static void Person(Graphics g,int cx,int width,int dir,bool singer) { Person(g,cx,width,dir,singer,Color.Teal); }
+    static void Person(Graphics g,int cx,int width,int dir,bool singer,Color shirt) {
         var state=g.Save();
         g.TranslateTransform(cx-width*.5f,58);
         g.ScaleTransform(width/34f,1);
         g.FillEllipse(Brushes.Black,7,0,20,20);
         g.FillEllipse(singer?Brushes.Bisque:Brushes.PeachPuff,10+dir*2,4,15,15);
-        g.FillRectangle(Brushes.Teal,0,19,34,31);
+        using(var sb=new SolidBrush(shirt))g.FillRectangle(sb,0,19,34,31);
         g.FillPolygon(Brushes.WhiteSmoke,new[]{new Point(9,19),new Point(17,28),new Point(25,19)});
         g.FillRectangle(Brushes.DarkSlateGray,2,33,30,4);
         g.FillRectangle(Brushes.DarkSlateGray,2,44,30,3);
@@ -27,7 +28,7 @@ class WorshipChecks {
         g.FillRectangle(singer?Brushes.Goldenrod:Brushes.Khaki,23,26,7,5);
         g.Restore(state);
     }
-    static Bitmap Scene(int center,int width,int direction,int crowd,bool visible,int decoyCenter=-999,int decoyWidth=34,int decoyDir=0) {
+    static Bitmap Scene(int center,int width,int direction,int crowd,bool visible,int decoyCenter=-999,int decoyWidth=34,int decoyDir=0,bool decoySinger=false) {
         using(var raw=new Bitmap(320,180))
         using(var g=Graphics.FromImage(raw))
         using(var stream=new MemoryStream()) {
@@ -37,7 +38,7 @@ class WorshipChecks {
             if(crowd==1)foreach(int x in new[]{31,118,161,206,295})Person(g,x,34,0,true);
             if(crowd==2)Person(g,center-29,34,0,false);
             if(crowd==3)Person(g,center+31,34,0,false);
-            if(decoyCenter>-900)Person(g,decoyCenter,decoyWidth,decoyDir,false);
+            if(decoyCenter>-900)Person(g,decoyCenter,decoyWidth,decoyDir,decoySinger);
             if(visible)Person(g,center,width,direction,false);
             raw.Save(stream,ImageFormat.Jpeg);stream.Position=0;
             using(var b=new Bitmap(stream))return new Bitmap(b);
@@ -189,6 +190,58 @@ class WorshipChecks {
             Check(before==(hold>2.1?"HOLD":"LOST")&&relocked,"demo WL behind pulpit re-locked on first frame after reappearing hold="+hold+" before="+before+" end="+tr.State);
         }
     }
+    static void DemoPurpleCrossing() {
+        foreach(int lockTick in new[]{10,200}) {
+            var tr=new Controller{ExternalMotion=true};
+            int relock=-1;bool held=false,relockInfo=false;int wrong=0,on=0;
+            for(int tick=lockTick;tick<=lockTick+50;tick++){
+                int n=tick%300;
+                int x=(int)(135+88*Math.Sin(tick*.026));
+                int y=(int)(61+8*Math.Sin(tick*.017));
+                bool vis=n<235||n>249;
+                int other=290-(tick*2%285);
+                using(var b=Demo.Frame(x,y,vis,other)){
+                    if(tick==lockTick){tr.Lock(new Pixels(b),new Rectangle(other,69,27,52));continue;}
+                    tr.Tick(new Pixels(b),.125);
+                    for(int k=0;k<4;k++)tr.AdvanceMotion(.03125);
+                    double dx=tr.Box.X+.5*tr.Box.Width-(other+13.5);
+                    bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                    if(tr.State=="HOLD"||tr.State=="LOST")held=true;
+                    if(live){if(Math.Abs(dx)>9)wrong++;else on++;}
+                    if(held&&relock<0&&tr.State=="TRACKING"&&Math.Abs(dx)<=9){relock=tick;relockInfo=tr.Info=="Target yang sama muncul lagi.";}
+                }
+            }
+            int full=lockTick==10?48:235;
+            Check(held&&relock>=full&&relock<=full+2&&relockInfo&&wrong==0&&on>=38&&tr.State=="TRACKING"&&tr.Box.Width==27,
+                "demo purple figure re-locked after WL crossing lock="+lockTick+" relock="+relock+" tracked="+on+"/50 wrong="+wrong+" end="+tr.State);
+        }
+    }
+    static void DemoPulpitLockEdges() {
+        foreach(int lockTick in new[]{0,10,100,115,130,234}) {
+            var tr=new Controller{ExternalMotion=true};
+            int on=0,wrong=0,visible=0;bool candidate=false,relocked=false,crossed=true,ambiguous=false;
+            for(int tick=lockTick;tick<=330;tick++){
+                int n=tick%300;
+                int x=(int)(135+88*Math.Sin(tick*.026));
+                int y=(int)(61+8*Math.Sin(tick*.017));
+                bool vis=n<235||n>249;
+                int other=290-(tick*2%285);
+                using(var b=Demo.Frame(x,y,vis,other)){
+                    if(tick==lockTick){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));continue;}
+                    tr.Tick(new Pixels(b),.125);
+                    double dx=tr.Box.X+.5*tr.Box.Width-(x+12.5);
+                    bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                    if(tr.Info.Contains("dua target mirip"))ambiguous=true;
+                    if(tick==250)candidate=tr.State=="HOLD"&&tr.Score>=.75&&tr.Info.Contains("1/2");
+                    if(tick==251)relocked=tr.State=="TRACKING"&&tr.Info=="Target yang sama muncul lagi."&&Math.Abs(dx)<=9;
+                    if(tick>=305&&tick<=320&&vis&&(!live||Math.Abs(dx)>9))crossed=false;
+                    if(vis){visible++;if(live){if(Math.Abs(dx)>9)wrong++;else on++;}}
+                }
+            }
+            Check(candidate&&relocked&&crossed&&!ambiguous&&wrong==0&&on>=visible-1&&tr.State=="TRACKING",
+                "demo lock tick "+lockTick+" behind pulpit re-locks at 251 and crosses purple tracked "+on+"/"+visible+" wrong="+wrong+" end="+tr.State);
+        }
+    }
     static void ReappearOtherSide() {
         var tr=new Controller{ExternalMotion=true};
         using(var b=Scene(160,34,0,0,true)) tr.Lock(new Pixels(b),new Rectangle(143,58,34,50));
@@ -228,6 +281,169 @@ class WorshipChecks {
         for(int i=0;i<23;i++)using(var b=Scene(120,34,0,3,false))c.Tick(new Pixels(b),.125);
         Check(c.State=="TRACKING"&&Math.Abs(c.Box.X+c.Box.Width*.5-151)<4,"identical appearance is re-tracked after confirmation");
     }
+    static void DemoPurpleManyTicks() {
+        foreach(int lockTick in new[]{0,20,60,150,250,300}) {
+            int end=lockTick+(lockTick==60?180:lockTick==150?110:lockTick>=250?180:100);
+            var tr=new Controller{ExternalMotion=true};
+            int clean=0,cleanTracked=0,wrong=0;bool amb=false,wasOccluded=false,recovered=false;int cleanRun=0;
+            for(int tick=lockTick;tick<=end;tick++){
+                int n=tick%300;
+                int x=(int)(135+88*Math.Sin(tick*.026));
+                int y=(int)(61+8*Math.Sin(tick*.017));
+                bool vis=n<235||n>249;
+                int other=290-(tick*2%285);
+                using(var b=Demo.Frame(x,y,vis,other)){
+                    if(tick==lockTick){tr.Lock(new Pixels(b),new Rectangle(other,69,27,52));continue;}
+                    tr.Tick(new Pixels(b),.125);
+                    amb|=tr.RequiresSelection;
+                    bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                    bool wlOverlap=Math.Abs(other+13.5-(x+12.5))<28;
+                    bool pulpitOverlap=other+27>129&&other<182;
+                    bool isClean=!wlOverlap&&!pulpitOverlap;
+                    if(isClean){
+                        clean++;
+                        double dx=tr.Box.X+tr.Box.Width*.5-(other+13.5);
+                        if(live&&Math.Abs(dx)<=9)cleanTracked++;
+                        if(live&&Math.Abs(dx)>9)wrong++;
+                        if(live)cleanRun++;else cleanRun=0;
+                        if(cleanRun>=3&&wasOccluded)recovered=true;
+                    } else { if(!live)wasOccluded=true; cleanRun=0; }
+                    if(!live)wasOccluded=true;
+                }
+            }
+            Check(wrong==0&&!amb&&recovered&&cleanTracked>=clean-6&&tr.State=="TRACKING",
+                "demo purple figure vs WL lock="+lockTick+" tracked="+cleanTracked+"/"+clean+" wrong="+wrong+" ambiguous="+amb+" recovered="+recovered+" end="+tr.State);
+        }
+    }
+    static void DemoWlManyTicks() {
+        foreach(int lockTick in new[]{0,20,110,300}) {
+            int end=lockTick<235?252:552;
+            var tr=new Controller{ExternalMotion=true};
+            int clean=0,cleanTracked=0,wrong=0;bool amb=false,relock=false;
+            for(int tick=lockTick;tick<=end;tick++){
+                int n=tick%300;
+                int x=(int)(135+88*Math.Sin(tick*.026));
+                int y=(int)(61+8*Math.Sin(tick*.017));
+                bool vis=n<235||n>249;
+                int other=290-(tick*2%285);
+                using(var b=Demo.Frame(x,y,vis,other)){
+                    if(tick==lockTick){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));continue;}
+                    tr.Tick(new Pixels(b),.125);
+                    amb|=tr.RequiresSelection;
+                    bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                    bool isClean=vis&&(x>182||x+25<129);
+                    if(isClean){
+                        clean++;
+                        double dx=tr.Box.X+tr.Box.Width*.5-(x+12.5);
+                        if(live&&Math.Abs(dx)<=9)cleanTracked++;
+                        if(live&&Math.Abs(dx)>9)wrong++;
+                    }
+                    if(n==251&&tick>lockTick)relock=tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-(x+12.5))<=9;
+                }
+            }
+            Check(wrong==0&&!amb&&relock&&cleanTracked>=clean-2,
+                "demo WL lock="+lockTick+" re-locked after pulpit tracked="+cleanTracked+"/"+clean+" wrong="+wrong+" ambiguous="+amb+" relock="+relock);
+        }
+    }
+    static void DistantDecoy() {
+        var tr=new Controller{ExternalMotion=true};
+        using(var b=Scene(160,34,0,0,true))tr.Lock(new Pixels(b),new Rectangle(143,58,34,50));
+        for(int i=0;i<6;i++)using(var b=Scene(160,34,0,0,true))tr.Tick(new Pixels(b),.125);
+        using(var b=Scene(160,34,0,0,false,185,34,0))tr.Tick(new Pixels(b),.125);
+        bool held=tr.State=="HOLD"&&!tr.RequiresSelection&&!tr.Info.Contains("dua target");
+        int on=0;
+        for(int i=0;i<12;i++)using(var b=Scene(160,34,0,0,true)){
+            tr.Tick(new Pixels(b),.125);
+            if(tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-160)<=9)on++;
+        }
+        Check(held&&on>=10&&tr.State=="TRACKING"&&!tr.RequiresSelection,
+            "distant similar person during occlusion does not latch ambiguity tracked="+on+"/12 end="+tr.State);
+    }
+    static void FastReappear() {
+        var tr=new Controller{ExternalMotion=true};
+        int c=40;
+        using(var b=Scene(c,34,0,0,true))tr.Lock(new Pixels(b),new Rectangle(c-17,58,34,50));
+        for(int i=0;i<5;i++){c+=8;using(var b=Scene(c,34,0,0,true))tr.Tick(new Pixels(b),.125);}
+        for(int i=0;i<20;i++){c+=8;using(var b=Scene(c,34,0,0,false))tr.Tick(new Pixels(b),.125);}
+        bool lost=tr.State=="LOST";int on=0;
+        for(int i=0;i<8;i++){
+            c+=8;
+            using(var b=Scene(c,34,0,0,true)){
+                tr.Tick(new Pixels(b),.125);
+                if(tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-c)<=9)on++;
+            }
+        }
+        Check(lost&&on>=6&&tr.State=="TRACKING","fast moving target reappearing is re-locked tracked="+on+"/8 end="+tr.State);
+    }
+    static void QuickTurnBack() {
+        var tr=new Controller{ExternalMotion=true};
+        bool amb=false;int on=0;
+        for(int i=0;i<=40;i++){
+            int center=160+(Math.Max(0,i-6)-20)*3;
+            int width=TurnWidth(i);
+            if(i>=27){center=160+(i-26)*3;width=34;}
+            using(var b=Scene(center,width,width<=25?1:0,0,true)){
+                if(i==0){tr.Lock(new Pixels(b),new Rectangle(center-17,58,34,50));continue;}
+                tr.Tick(new Pixels(b),.125);
+                amb|=tr.RequiresSelection;
+                if(i>=29&&tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-center)<=9)on++;
+            }
+        }
+        Check(on>=11&&!amb&&tr.State=="TRACKING","quick turn back to front re-locks without sticky ambiguity tracked="+on+"/12 end="+tr.State);
+    }
+    static void SimilarRival() {
+        var tr=new Controller{ExternalMotion=true};
+        using(var b=Scene(60,34,0,0,true))tr.Lock(new Pixels(b),new Rectangle(43,58,34,50));
+        for(int i=0;i<6;i++)using(var b=Scene(60,34,0,0,true))tr.Tick(new Pixels(b),.125);
+        for(int i=0;i<25;i++)using(var b=Scene(60,34,0,0,false))tr.Tick(new Pixels(b),.125);
+        bool lost=tr.State=="LOST";int on=0;bool amb=false;
+        for(int i=0;i<12;i++)using(var b=Scene(60,34,0,0,true,100,34,0,true)){
+            tr.Tick(new Pixels(b),.125);
+            amb|=tr.RequiresSelection;
+            if(tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-60)<=9)on++;
+        }
+        Check(lost&&on>=10&&!amb&&tr.State=="TRACKING",
+            "similar singer nearby does not block re-lock tracked="+on+"/12 ambiguous="+amb+" end="+tr.State);
+        var twin=new Controller{ExternalMotion=true};
+        using(var b=Scene(60,34,0,0,true))twin.Lock(new Pixels(b),new Rectangle(43,58,34,50));
+        for(int i=0;i<6;i++)using(var b=Scene(60,34,0,0,true))twin.Tick(new Pixels(b),.125);
+        for(int i=0;i<25;i++)using(var b=Scene(60,34,0,0,false))twin.Tick(new Pixels(b),.125);
+        bool twinAmb=false;
+        for(int i=0;i<12;i++)using(var b=Scene(60,34,0,0,true,100,34,0,false)){
+            twin.Tick(new Pixels(b),.125);
+            twinAmb|=twin.RequiresSelection;
+        }
+        Check(twinAmb&&twin.State=="LOST"&&twin.Info.Contains("dua target mirip"),
+            "identical twin still requires manual selection end="+twin.State);
+        using(var b=Scene(60,34,0,0,true))twin.Lock(new Pixels(b),new Rectangle(43,58,34,50));
+        Check(twin.State=="TRACKING"&&!twin.RequiresSelection,"manual lock clears ambiguity");
+    }
+    static void HoldRange() {
+        foreach(double hold in new[]{0.75,10.0}) {
+            var tr=new Controller{ExternalMotion=true,HoldSeconds=hold};
+            using(var b=Scene(120,34,0,0,true))tr.Lock(new Pixels(b),new Rectangle(103,58,34,50));
+            for(int i=0;i<5;i++)using(var b=Scene(120,34,0,0,true))tr.Tick(new Pixels(b),.125);
+            int frames=(int)Math.Round(hold/.125);
+            bool held=true;
+            for(int i=1;i<frames;i++){using(var b=Scene(120,34,0,0,false))tr.Tick(new Pixels(b),.125);held&=tr.State=="HOLD";}
+            using(var b=Scene(120,34,0,0,false))tr.Tick(new Pixels(b),.125);
+            Check(held&&tr.State=="LOST","hold boundary "+hold.ToString("0.00")+"s stays HOLD for "+(frames-1)+" frames then LOST");
+        }
+        var clamp=new Controller{ExternalMotion=true,HoldSeconds=0.1};
+        using(var b=Scene(120,34,0,0,true))clamp.Lock(new Pixels(b),new Rectangle(103,58,34,50));
+        for(int i=0;i<5;i++)using(var b=Scene(120,34,0,0,true))clamp.Tick(new Pixels(b),.125);
+        for(int i=0;i<5;i++)using(var b=Scene(120,34,0,0,false))clamp.Tick(new Pixels(b),.125);
+        bool low=clamp.State=="HOLD";
+        using(var b=Scene(120,34,0,0,false))clamp.Tick(new Pixels(b),.125);
+        Check(low&&clamp.State=="LOST","hold below 0.75s clamps to 0.75s");
+        var high=new Controller{ExternalMotion=true,HoldSeconds=20};
+        using(var b=Scene(120,34,0,0,true))high.Lock(new Pixels(b),new Rectangle(103,58,34,50));
+        for(int i=0;i<5;i++)using(var b=Scene(120,34,0,0,true))high.Tick(new Pixels(b),.125);
+        for(int i=0;i<79;i++)using(var b=Scene(120,34,0,0,false))high.Tick(new Pixels(b),.125);
+        bool still=high.State=="HOLD";
+        using(var b=Scene(120,34,0,0,false))high.Tick(new Pixels(b),.125);
+        Check(still&&high.State=="LOST","hold above 10s clamps to 10s");
+    }
     sealed class Photo:IObs {
         readonly Fake inner=new Fake();
         public int Shots,Quality;
@@ -263,6 +479,63 @@ class WorshipChecks {
             }
         }
     }
+    static Bitmap RivalScene(bool wlVisible,int rivalX,Color rivalShirt) {
+        using(var raw=new Bitmap(320,180))
+        using(var g=Graphics.FromImage(raw))
+        using(var stream=new MemoryStream()) {
+            g.Clear(Color.FromArgb(31,37,57));
+            for(int x=0;x<320;x+=17)g.DrawLine(Pens.DarkSlateGray,x,10,x,155);
+            g.FillRectangle(Brushes.SaddleBrown,129,102,62,46);
+            if(rivalX>-900)Person(g,rivalX,34,0,false,rivalShirt);
+            if(wlVisible)Person(g,160,34,0,false);
+            raw.Save(stream,ImageFormat.Jpeg);stream.Position=0;
+            using(var b=new Bitmap(stream))return new Bitmap(b);
+        }
+    }
+    static void DistantJumpRecovers() {
+        var tr=new Controller{ExternalMotion=true};
+        using(var b=Scene(160,34,0,0,true)) tr.Lock(new Pixels(b),new Rectangle(143,58,34,50));
+        for(int i=0;i<6;i++)using(var b=Scene(160,34,0,0,true)) tr.Tick(new Pixels(b),.125);
+        bool falseAmb=false;int on=0;
+        for(int i=0;i<5;i++)using(var b=Scene(190,34,0,0,true)) {
+            tr.Tick(new Pixels(b),.125);
+            if(tr.Info.Contains("dua target mirip")||tr.RequiresSelection)falseAmb=true;
+            if(tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-190)<=4)on++;
+        }
+        Check(!falseAmb&&on>=2&&tr.State=="TRACKING","distant jump is not two similar targets and re-locks tracked="+on+"/5 end="+tr.State);
+    }
+    static void DemoWideSelectionCrossing() {
+        var tr=new Controller{ExternalMotion=true};
+        bool falseAmb=false;int on=0;
+        for(int tick=42;tick<=342;tick++) {
+            int n=tick%300;
+            int x=(int)(135+88*Math.Sin(tick*.026));
+            int y=(int)(61+8*Math.Sin(tick*.017));
+            bool vis=n<235||n>249;
+            int other=290-(tick*2%285);
+            using(var b=Demo.Frame(x,y,vis,other)) {
+                if(tick==42){tr.Lock(new Pixels(b),new Rectangle(x,y,40,49));continue;}
+                tr.Tick(new Pixels(b),.125);
+                if(tr.Info.Contains("dua target mirip")||tr.RequiresSelection)falseAmb=true;
+                if(tick>=330&&tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-(x+12.5))<=12)on++;
+            }
+        }
+        Check(!falseAmb&&on>=10&&tr.State=="TRACKING","demo wide selection across crossing does not latch ambiguity tracked="+on+"/13 end="+tr.State);
+    }
+    static void DifferentShirtRival() {
+        var tr=new Controller{ExternalMotion=true};
+        var rival=Color.FromArgb(0,90,90);
+        using(var b=RivalScene(true,-999,rival)) tr.Lock(new Pixels(b),new Rectangle(143,58,34,50));
+        for(int i=0;i<6;i++)using(var b=RivalScene(true,-999,rival)) tr.Tick(new Pixels(b),.125);
+        using(var b=RivalScene(false,240,rival)) tr.Tick(new Pixels(b),.125);
+        bool falseAmb=false;int on=0;
+        for(int i=0;i<4;i++)using(var b=RivalScene(true,240,rival)) {
+            tr.Tick(new Pixels(b),.125);
+            if(tr.Info.Contains("dua target mirip")||tr.RequiresSelection)falseAmb=true;
+            if(tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-160)<=4)on++;
+        }
+        Check(!falseAmb&&on>=2&&tr.State=="TRACKING","different-shirt rival does not latch ambiguity tracked="+on+"/4 end="+tr.State);
+    }
     static void PhotoCheck() {
         var p=new Photo();var b=new Binding(p,"Synthetic");b.Attach().GetAwaiter().GetResult();
         foreach(int w in new[]{960,1280}){
@@ -274,14 +547,24 @@ class WorshipChecks {
     }
     [STAThread] public static int Main() {
         PhotoCheck();SharpPreview();Safety();
+        DistantJumpRecovers();DemoWideSelectionCrossing();DifferentShirtRival();
         foreach(int dir in new[]{1,-1}) {Walk(dir,false,false); Walk(dir,true,false);Walk(dir,false,true);Walk(dir,true,true);}
         foreach(int speed in new[]{3,4,6}) {Walk(1,true,true,speed);Walk(-1,true,true,speed);}
         StationaryTurn();DecoyPasses();DecoyCrosses();
         for(int speed=3;speed<=6;speed++)HiddenAtCrossing(speed);
         DemoPulpit();
         DemoReappear();
+        DemoPurpleCrossing();
+        DemoPulpitLockEdges();
         ReappearOtherSide();
         LongHold();
+        DemoPurpleManyTicks();
+        DemoWlManyTicks();
+        DistantDecoy();
+        FastReappear();
+        QuickTurnBack();
+        SimilarRival();
+        HoldRange();
         foreach(int speed in new[]{3,4,5,6}) {DecoyAhead(speed,34);DecoyAhead(speed,40);}
         return failed==0?0:1;
     }

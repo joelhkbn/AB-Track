@@ -33,6 +33,8 @@ class RecoveryChecks {
             Check(bar.Value==137 && tracker.HoldSeconds==1.37,"exact input to slider");
             SendMessage(bar.Handle,0x100,new IntPtr((int)Keys.Home),IntPtr.Zero);
             Check(number.Value==.75m && tracker.HoldSeconds==.75,"lower limit");
+            SendMessage(bar.Handle,0x100,new IntPtr((int)Keys.End),IntPtr.Zero);
+            Check(number.Value==10m && tracker.HoldSeconds==10 && bar.Value==1000,"upper limit");
         }
         ((Button)f.Controls.Find("settings",true)[0]).PerformClick();
     }
@@ -73,6 +75,60 @@ class RecoveryChecks {
                 if(t==251)Check((int)Field("tick").GetValue(f)==251 && tr.State=="TRACKING" &&
                     Math.Abs(tr.Box.X-156)<=4 && tr.Info=="Target yang sama muncul lagi." && tr.Goal.Z>1,"resume framing on confirmation");
             }
+        }
+    }
+    static void TraceEdge() {
+        using(var f=new AppForm()) {
+            f.Show();
+            ((Timer)Field("timer").GetValue(f)).Stop();
+            var tr=(Controller)Field("tr").GetValue(f);
+            var p=(Preview)Field("pane").GetValue(f);
+            Field("tick").SetValue(f,-1);
+            Frame(f);
+            p.Selection=new Rectangle(135,61,25,39);
+            Field("selecting").SetValue(f,true);
+            typeof(AppForm).GetMethod("Lock",Private).Invoke(f,null);
+            bool candidate=false,relocked=false,crossed=true,wrong=false,ambiguous=false;
+            int on=0,visible=0;
+            for(int t=1;t<=320;t++) {
+                Frame(f);
+                int tick=(int)Field("tick").GetValue(f);
+                int n=tick%300;
+                int x=(int)(135+88*Math.Sin(tick*.026));
+                int y=(int)(61+8*Math.Sin(tick*.017));
+                bool vis=n<235||n>249;
+                double dx=tr.Box.X+.5*tr.Box.Width-(x+12.5);
+                bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                if(tr.Info.Contains("dua target mirip"))ambiguous=true;
+                if(tick==250)candidate=tr.State=="HOLD"&&tr.Score>=.75&&tr.Info.Contains("1/2");
+                if(tick==251)relocked=tr.State=="TRACKING"&&tr.Info=="Target yang sama muncul lagi."&&Math.Abs(dx)<=9;
+                if(tick>=305&&tick<=320&&vis&&(!live||Math.Abs(dx)>9))crossed=false;
+                if(vis){visible++;if(live){if(Math.Abs(dx)>9)wrong=true;else on++;}}
+            }
+            Check(candidate&&relocked&&crossed&&!wrong&&!ambiguous&&on>=visible-1&&tr.State=="TRACKING",
+                "EXE demo lock tick 0 behind pulpit re-locks at 251 and crosses purple tracked "+on+"/"+visible+" end="+tr.State);
+        }
+    }
+    static void TracePurple() {
+        using(var f=new AppForm()) {
+            f.Show();
+            ((Timer)Field("timer").GetValue(f)).Stop();
+            var tr=(Controller)Field("tr").GetValue(f);
+            var p=(Preview)Field("pane").GetValue(f);
+            Field("tick").SetValue(f,59);
+            Frame(f);
+            p.Selection=new Rectangle(170,69,27,52);
+            Field("selecting").SetValue(f,true);
+            typeof(AppForm).GetMethod("Lock",Private).Invoke(f,null);
+            bool wrong=false,relocked=false;
+            for(int t=61;t<=240;t++) {
+                Frame(f);
+                int other=290-(t*2%285);
+                bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                if(live && Math.Abs(tr.Box.X+tr.Box.Width*.5-(other+13.5))>9) wrong=true;
+                if(t==240) relocked=tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-(other+13.5))<=9;
+            }
+            Check(relocked&&!wrong,"purple figure re-locks after WL crossing in shipping demo loop");
         }
     }
     static void Identity() {
@@ -119,6 +175,26 @@ class RecoveryChecks {
             }
         }
     }
+    static void WideDemo() {
+        using(var f=new AppForm()) {
+            f.Show();
+            ((Timer)Field("timer").GetValue(f)).Stop();
+            var tr=(Controller)Field("tr").GetValue(f);
+            var p=(Preview)Field("pane").GetValue(f);
+            Field("tick").SetValue(f,41);
+            Frame(f);
+            p.Selection=new Rectangle(213,66,40,49);
+            Field("selecting").SetValue(f,true);
+            typeof(AppForm).GetMethod("Lock",Private).Invoke(f,null);
+            bool falseAmb=false;
+            var req=typeof(Controller).GetProperty("RequiresSelection",Private);
+            for(int t=43;t<=130;t++) {
+                Frame(f);
+                if(tr.Info.Contains("dua target mirip")||(req!=null&&(bool)req.GetValue(tr,null)))falseAmb=true;
+            }
+            Check(!falseAmb&&tr.State=="HOLD","demo wide selection does not latch two-similar-targets");
+        }
+    }
     [STAThread] static int Main() {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -126,6 +202,9 @@ class RecoveryChecks {
         Trace(1.5m);
         Trace(2.1m);
         Trace(2.4m);
+        WideDemo();
+        TraceEdge();
+        TracePurple();
         return failures==0?0:1;
     }
 }
