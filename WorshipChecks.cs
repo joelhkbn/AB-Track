@@ -1,0 +1,131 @@
+using System;
+using System.IO;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using CunTrack;
+using J=System.Collections.Generic.Dictionary<string,object>;
+
+class WorshipChecks {
+    static int failed;
+    static void Check(bool ok,string message) {
+        Console.WriteLine((ok?"PASS ":"FAIL ")+message);
+        if(!ok)failed++;
+    }
+    static void Person(Graphics g,int cx,int width,int dir,bool singer) {
+        var state=g.Save();
+        g.TranslateTransform(cx-width*.5f,58);
+        g.ScaleTransform(width/34f,1);
+        g.FillEllipse(Brushes.Black,7,0,20,20);
+        g.FillEllipse(singer?Brushes.Bisque:Brushes.PeachPuff,10+dir*2,4,15,15);
+        g.FillRectangle(Brushes.Teal,0,19,34,31);
+        g.FillPolygon(Brushes.WhiteSmoke,new[]{new Point(9,19),new Point(17,28),new Point(25,19)});
+        g.FillRectangle(Brushes.DarkSlateGray,2,33,30,4);
+        g.FillRectangle(Brushes.DarkSlateGray,2,44,30,3);
+        g.DrawLine(Pens.Gold,6,24,8,44);
+        g.FillRectangle(singer?Brushes.Goldenrod:Brushes.Khaki,23,26,7,5);
+        g.Restore(state);
+    }
+    static Bitmap Scene(int center,int width,int direction,int crowd,bool visible) {
+        using(var raw=new Bitmap(320,180))
+        using(var g=Graphics.FromImage(raw))
+        using(var stream=new MemoryStream()) {
+            g.Clear(Color.FromArgb(31,37,57));
+            for(int x=0;x<320;x+=17)g.DrawLine(Pens.DarkSlateGray,x,10,x,155);
+            g.FillRectangle(Brushes.SaddleBrown,129,102,62,46);
+            if(crowd==1)foreach(int x in new[]{31,118,161,206,295})Person(g,x,34,0,true);
+            if(crowd==2)Person(g,center-29,34,0,false);
+            if(crowd==3)Person(g,center+31,34,0,false);
+            if(visible)Person(g,center,width,direction,false);
+            raw.Save(stream,ImageFormat.Jpeg);stream.Position=0;
+            using(var b=new Bitmap(stream))return new Bitmap(b);
+        }
+    }
+    static void Walk(int direction,bool turn,bool crowd,int speed=5) {
+        var tr=new Controller{ExternalMotion=true};
+        int on=0,wrong=0,lag=0;double error=0;
+        string name=(crowd?"WL":"Solo")+(turn?" turn":" front")+(direction>0?" right":" left");
+        for(int i=0;i<=46;i++){
+            int center=160+direction*(Math.Max(0,i-6)*speed-speed*20);
+            int width=turn?34-Math.Max(0,Math.Min(15,Math.Min((i-9)*3,(36-i)*3))):34;
+            using(var b=Scene(center,width,width<=25?direction:0,crowd?1:0,true)) {
+                if(i==0){tr.Lock(new Pixels(b),new Rectangle(center-17,58,34,50));continue;}
+                tr.Tick(new Pixels(b),.125);
+                for(int k=0;k<4;k++)tr.AdvanceMotion(.03125);
+                double dx=tr.Box.X+.5*tr.Box.Width-center;
+                if(tr.State=="TRACKING" || tr.State=="DEGRADED"){
+                    if(Math.Abs(dx)>9)wrong++;
+                    else on++;
+                    if(i>18&&i<33){error+=Math.Abs(tr.View.X*320-center);lag++;}
+                }
+                if(Environment.GetEnvironmentVariable("TRACE_WALK")==name)
+                    Console.WriteLine("{0} gt={1}/{2} box={3}/{4} dx={5} {6} score={7:F2} alt={8:F2} col={9:F2}",i,center,width,tr.Box.X,tr.Box.Width,dx,tr.State,tr.Score,tr.AlternateScore,tr.AnchorColor);
+            }
+        }
+        if(speed!=5){Check(wrong==0,name+" speed="+speed+" tracked="+on+"/46 wrong="+wrong+" end="+tr.State);return;}
+        Check(on>=43&&wrong==0&&tr.State=="TRACKING",name+" tracked "+on+"/46 wrong="+wrong+" end="+tr.State);
+        if(!crowd&&!turn)Check(lag>=12&&error/lag<7.5,name+" mean pan lag="+(error/Math.Max(1,lag)).ToString("F2")+" px");
+    }
+    static void Safety() {
+        var c=new Controller{ExternalMotion=true};
+        using(var b=Scene(120,34,0,0,true)) c.Lock(new Pixels(b),new Rectangle(103,58,34,50));
+        for(int i=0;i<8;i++)using(var b=Scene(120,34,0,0,true))c.Tick(new Pixels(b),.125);
+        double targetY=83/180.0+.105/1.5;
+        Check(Math.Abs(c.Goal.Y-targetY)<.004,"framing 5% lower, y="+c.Goal.Y.ToString("F3"));
+        using(var b=Scene(120,34,0,3,false))c.Tick(new Pixels(b),.125);
+        Check(c.State=="HOLD","no jump to similar person 31px away when speaker disappears");
+        for(int i=0;i<23;i++)using(var b=Scene(120,34,0,3,false))c.Tick(new Pixels(b),.125);
+        Check(c.State=="LOST","no automatic re-lock");
+    }
+    sealed class Photo:IObs {
+        readonly Fake inner=new Fake();
+        public int Shots,Quality;
+        public void Dispose(){inner.Dispose();}
+        public Task<J> Call(string op,J req) {
+            if(op!="GetSourceScreenshot")return inner.Call(op,req);
+            int w=(int)req["imageWidth"];Shots++;Quality=(int)req["imageCompressionQuality"];
+            using(var b=new Bitmap(w,w*9/16))using(var s=new MemoryStream()){
+                b.Save(s,ImageFormat.Jpeg);
+                return Task.FromResult(Data.Obj("imageData","data:image/jpeg;base64,"+Convert.ToBase64String(s.ToArray())));
+            }
+        }
+    }
+    static void SharpPreview() {
+        var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+        using(var f=new AppForm()) {
+            var pane=(Preview)f.Controls.Find("preview",true)[0];
+            var detail=(System.Windows.Forms.ComboBox)f.Controls.Find("detail",true)[0];
+            var tr=(Controller)typeof(AppForm).GetField("tr",flags).GetValue(f);
+            var binding=new Binding(new Photo(),"Synthetic");binding.Attach().GetAwaiter().GetResult();
+            typeof(AppForm).GetField("bind",flags).SetValue(f,binding);
+            typeof(AppForm).GetField("demoMode",flags).SetValue(f,false);
+            foreach(int width in new[]{960,1280}) {
+                detail.SelectedIndex=width==960?0:1;
+                binding.PreviewWidth=width;
+                using(var pic=Demo.Frame(120,60,true,270))pane.SetImage(new Bitmap(pic,width,width*9/16));
+                typeof(AppForm).GetField("selecting",flags).SetValue(f,true);
+                Rectangle drawn=new Rectangle(120*width/320,60*width/320,26*width/320,40*width/320);
+                pane.Selection=drawn;
+                typeof(AppForm).GetMethod("Lock",flags).Invoke(f,null);
+                Check(tr.State=="TRACKING" && tr.Box.X==(width==960?120:180) && tr.Box.Width==(width==960?26:39),"Preview "+width+" -> analysis");
+                Check(pane.Tracking==drawn,"Analysis -> preview "+width);
+            }
+        }
+    }
+    static void PhotoCheck() {
+        var p=new Photo();var b=new Binding(p,"Synthetic");b.Attach().GetAwaiter().GetResult();
+        foreach(int w in new[]{960,1280}){
+            b.PreviewWidth=w;
+            using(var frame=b.Frame().GetAwaiter().GetResult())
+                Check(frame.Width==w&&frame.Height==w*9/16&&p.Quality>=85,"OBS preview "+w+" JPEG "+p.Quality);
+        }
+        Check(p.Shots==2,"one screenshot per frame");
+    }
+    [STAThread] public static int Main() {
+        PhotoCheck();SharpPreview();Safety();
+        foreach(int dir in new[]{1,-1}) {Walk(dir,false,false); Walk(dir,true,false);Walk(dir,false,true);Walk(dir,true,true);}
+        foreach(int speed in new[]{3,4,6}) {Walk(1,true,true,speed);Walk(-1,true,true,speed);}
+        return failed==0?0:1;
+    }
+}

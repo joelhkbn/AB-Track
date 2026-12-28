@@ -1,0 +1,304 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Diagnostics;
+
+namespace CunTrack {
+public struct Window {
+ public double X,Y,Z;
+ public Window(double x,double y,double z){X=x;Y=y;Z=z;}
+ public static Window Wide {get{return new Window(.5,.5,1);}}
+}
+public sealed class Pixels {
+ public readonly int W,H; readonly byte[] rgb; readonly int stride; public readonly int[] L,U,V; public readonly int[] IL,IU,IV;public readonly int Pitch;
+ public Pixels(Bitmap src){ W=src.Width; H=src.Height;
+  using(var pic=new Bitmap(W,H,PixelFormat.Format24bppRgb)){using(var g=Graphics.FromImage(pic)){g.DrawImageUnscaled(src,0,0);}
+   var d=pic.LockBits(new Rectangle(0,0,W,H),ImageLockMode.ReadOnly,PixelFormat.Format24bppRgb);
+   try{stride=d.Stride;rgb=new byte[stride*H];Marshal.Copy(d.Scan0,rgb,0,rgb.Length);}finally{pic.UnlockBits(d);}
+  }
+  L=new int[W*H];U=new int[W*H];V=new int[W*H];for(int y=0;y<H;y++)for(int x=0;x<W;x++){int p=y*W+x,i=y*stride+x*3,b=rgb[i],g=rgb[i+1],r=rgb[i+2];int l=(b+2*g+r)/4;L[p]=l;U[p]=(b-g)*96/(l+36);V[p]=(r-g)*96/(l+36);}Pitch=W+1;IL=Integral(L);IU=Integral(U);IV=Integral(V);
+ }
+ int[] Integral(int[] src){int[] d=new int[(W+1)*(H+1)];for(int y=0;y<H;y++){int sum=0;for(int x=0;x<W;x++){sum+=src[y*W+x];int p=(y+1)*(W+1)+x+1;d[p]=sum+d[p-(W+1)];}}return d;}
+ public static int Average(int[] data,int a,int b,int c,int d,int area){return (data[d]-data[b]-data[c]+data[a])/area;}
+ public int Get(int x,int y,int c){return rgb[y*stride+x*3+c];}
+}
+public class Controller {
+ public string State="PAUSED"; public string Info="Pilih orangnya di preview.";
+ public Window View=Window.Wide;public Window Goal=Window.Wide;public bool ExternalMotion=false;double panVX,panVY,zoomV;public Rectangle Box; public double Score; public double Zoom=1.5;
+ public double AlternateScore,AnchorColor,AnchorParts;public int PartsAgreed;public double HoldSeconds=2.4;public int Sensitivity=1; // 0 strict, 1 balanced, 2 tolerant; never weakens lost latch
+ public bool Armed{get{return State=="TRACKING"||State=="DEGRADED"||State=="HOLD"||State=="LOST";}}
+ const int NX=10,NY=12,N=NX*NY;
+ static readonly int[] Weight=GridWeights();static readonly int Total=SumWeights();
+ int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan;int strongRun,everStrong,lastWeakMask;double lastWeakTop;bool abruptHold; int recover,stable,holdMiss;bool ambiguityHold;Rectangle tentative;Template anchor,adapt;
+ public bool Emit{get;private set;}
+ static int[] GridWeights(){var v=new int[N];for(int y=0;y<NY;y++)for(int x=0;x<NX;x++)v[y*NX+x]=(x==0||x==NX-1?1:2)*(y==NY-1?1:2);return v;}
+ static int SumWeights(){int n=0;foreach(int x in Weight)n+=x;return n;}
+ static double Clamp(double x,double a,double b){return Math.Max(a,Math.Min(b,x));}
+ sealed class Template {
+  public readonly double[] L=new double[N],U=new double[N],V=new double[N],Norm=new double[N];
+  public double Std;
+  public void Read(Pixels f,Rectangle r,double blend){double sum=0,ss=0;int k=0;
+   for(int j=0;j<NY;j++){int y=r.Y+(2*j+1)*r.Height/(2*NY);for(int i=0;i<NX;i++,k++){int x=r.X+(2*i+1)*r.Width/(2*NX);int rx=Math.Max(0,(int)(r.Width/(double)NX*.34)),ry=Math.Max(0,(int)(r.Height/(double)NY*.34)),a=(y-ry)*f.Pitch+x-rx,b=a+2*rx+1,c=a+(2*ry+1)*f.Pitch,d=c+2*rx+1,area=(2*rx+1)*(2*ry+1);
+   L[k]+=(Pixels.Average(f.IL,a,b,c,d,area)-L[k])*blend;U[k]+=(Pixels.Average(f.IU,a,b,c,d,area)-U[k])*blend;V[k]+=(Pixels.Average(f.IV,a,b,c,d,area)-V[k])*blend;sum+=L[k]*Weight[k];ss+=L[k]*L[k]*Weight[k];}}
+   double mean=sum/Total;Std=Math.Sqrt(Math.Max(0,ss/Total-mean*mean));for(int i=0;i<N;i++)Norm[i]=(L[i]-mean)*Weight[i]/Math.Max(6,Std);
+  }
+ }
+ struct Match {public Rectangle R;public double A,T,C,Quality,Rank; public bool Valid;}
+ int[] offsets=new int[N];int cachedW,cachedH,spanX,spanY,area;
+ void Offsets(int rw,int rh){if(rw==cachedW&&rh==cachedH)return;int k=0,rx=Math.Max(0,(int)(rw/(double)NX*.34)),ry=Math.Max(0,(int)(rh/(double)NY*.34));spanX=2*rx+1;spanY=(2*ry+1)*(w+1);area=(2*rx+1)*(2*ry+1);for(int y=0;y<NY;y++)for(int x=0;x<NX;x++,k++)offsets[k]=((2*y+1)*rh/(2*NY)-ry)*(w+1)+(2*x+1)*rw/(2*NX)-rx;cachedW=rw;cachedH=rh;}
+ Match Eval(Pixels f,Rectangle r,double px,double py,int radius){
+  Offsets(r.Width,r.Height);int start=r.Y*(w+1)+r.X;int s=0,ss=0;double da=0,dt=0,ca=0,ct=0;
+  for(int k=0;k<N;k++){int i=start+offsets[k],b=i+spanX,c=i+spanY,d=c+spanX,l=Pixels.Average(f.IL,i,b,c,d,area),u=Pixels.Average(f.IU,i,b,c,d,area),v=Pixels.Average(f.IV,i,b,c,d,area),weight=Weight[k];s+=l*weight;ss+=l*l*weight;da+=anchor.Norm[k]*l;dt+=adapt.Norm[k]*l;
+   ca+=weight*(Math.Min(55,Math.Abs(u-anchor.U[k]))+Math.Min(55,Math.Abs(v-anchor.V[k])));
+   ct+=weight*(Math.Min(55,Math.Abs(u-adapt.U[k]))+Math.Min(55,Math.Abs(v-adapt.V[k])));
+  }
+  double mean=s/(double)Total,sd=Math.Sqrt(Math.Max(0,ss/(double)Total-mean*mean));if(sd<5)return new Match{R=r,Rank=-1};
+  double qa=Clamp(da/(Total*sd),0,1),qt=Clamp(dt/(Total*sd),0,1);
+  double cola=Clamp(1-ca/(Total*90),0,1),colt=Clamp(1-ct/(Total*90),0,1);
+  double a=.61*qa+.39*cola,t=.61*qt+.39*colt;
+  double val=.55*a+.45*t;double dx=r.X+r.Width*.5-px,dy=r.Y+r.Height*.5-py;double dist=Math.Sqrt(dx*dx+dy*dy);
+  double rank=val-.045*Math.Min(1.5,dist/Math.Max(1,radius))-.035*Math.Abs(Math.Log(r.Width/(double)Math.Max(1,Box.Width)));
+  return new Match{R=r,A=a,T=t,C=cola,Quality=val,Rank=rank,Valid=true};
+ }
+ bool In(Rectangle r){return r.X>=0&&r.Y>=0&&r.Width>=12&&r.Height>=16&&r.Right<=w&&r.Bottom<=h;}
+ static bool Separate(Rectangle a,Rectangle b){return Math.Abs(a.X+a.Width*.5-b.X-b.Width*.5)>Math.Max(7,Math.Min(a.Width,b.Width)*.60)||Math.Abs(a.Y+a.Height*.5-b.Y-b.Height*.5)>Math.Max(9,Math.Min(a.Height,b.Height)*.60);}
+ Match Refine(Pixels f,Match seed,double px,double py,int radius,int step,Rectangle separateFrom){
+  if(!seed.Valid)return seed;Match best=seed;Rectangle q=seed.R;
+  foreach(double m in new double[]{.92,.96,1,1.04,1.08}){int rw=(int)Math.Round(q.Width*m),rh=(int)Math.Round(origH*rw/(double)origW);rw=Math.Max(12,Math.Min((int)(origW*1.90),rw));rh=Math.Max(16,Math.Min((int)(origH*1.90),rh));int cx=(int)Math.Round(q.X+q.Width*.5-rw*.5),cy=(int)Math.Round(q.Y+q.Height*.5-rh*.5);
+   for(int y=cy-step;y<=cy+step;y++)for(int x=cx-step;x<=cx+step;x++){var r=new Rectangle(x,y,rw,rh);if(!In(r)||(!separateFrom.IsEmpty&&!Separate(r,separateFrom)))continue;Match v=Eval(f,r,px,py,radius);if(v.Valid&&v.Rank>best.Rank)best=v;}
+  }return best;
+ }
+ Match Search(Pixels f,double seconds,out Match alternative){
+  double centerX=Box.X+Box.Width*.5,centerY=Box.Y+Box.Height*.5;
+  double extrapolate=Math.Min(.30,Math.Max(.01,seconds)+(State=="HOLD"?Math.Min(.20,lost):0));
+  double px=centerX+Clamp(vx*extrapolate,-27,27),py=centerY+Clamp(vy*extrapolate,-22,22);
+  int r=(int)Clamp(Math.Max(20,w*.085)+Math.Min(20,Math.Abs(vx*seconds)*.6)+(State=="HOLD"?Math.Min(14,lost*14):0),20,54);
+  int step=r>40?5:4;var all=new System.Collections.Generic.List<Match>(2200);Match best=new Match{Rank=-2};
+  foreach(double scale in (State=="HOLD"?new double[]{.80,.90,1,1.10,1.22,origW/(double)Box.Width}:new double[]{.88,.95,1,1.06,1.14,origW/(double)Box.Width})){
+   int rw=(int)Clamp(Math.Round(Box.Width*scale),Math.Max(12,origW*.58),Math.Min(w*.60,origW*1.90));int rh=(int)Clamp(Math.Round(origH*rw/(double)origW),Math.Max(16,origH*.58),Math.Min(h*.93,origH*1.90));if(rw>w||rh>h)continue;
+   int ox=(int)Math.Round(px-rw*.5),oy=(int)Math.Round(py-rh*.5);int x0=Math.Max(0,ox-r),x1=Math.Min(w-rw,ox+r),y0=Math.Max(0,oy-r),y1=Math.Min(h-rh,oy+r);
+   for(int y=y0;y<=y1;y+=step)for(int x=x0;x<=x1;x+=step){var a=Eval(f,new Rectangle(x,y,rw,rh),px,py,r);if(a.Valid){all.Add(a);if(a.Rank>best.Rank)best=a;}}
+  }
+  var exact=Eval(f,Box,px,py,r);if(exact.Valid){all.Add(exact);if(exact.Rank>best.Rank)best=exact;}
+  best=Refine(f,best,px,py,r,Math.Min(3,step),Rectangle.Empty);alternative=new Match{Rank=-2};
+  // Search multiple non-overlapping peaks rather than allowing a motion penalty to conceal an identical nearby candidate.
+  var peaks=new System.Collections.Generic.List<Match>();foreach(var m in all)if(m.Valid&&Separate(m.R,best.R))peaks.Add(m);
+  peaks.Sort((a,b)=>b.Quality.CompareTo(a.Quality));var refined=new System.Collections.Generic.List<Rectangle>();
+  foreach(var m in peaks){bool close=false;foreach(var q in refined)if(Math.Abs(q.X+q.Width*.5-m.R.X-m.R.Width*.5)<5&&Math.Abs(q.Y+q.Height*.5-m.R.Y-m.R.Height*.5)<5&&Math.Abs(q.Width-m.R.Width)<3){close=true;break;}if(close)continue;refined.Add(m.R);
+   var q1=Refine(f,m,px,py,r,Math.Min(3,step),best.R);if(q1.Valid&&(!alternative.Valid||q1.Quality>alternative.Quality))alternative=q1;
+   int cx=(int)Math.Round(m.R.X+m.R.Width*.5-best.R.Width*.5),cy=(int)Math.Round(m.R.Y+m.R.Height*.5-best.R.Height*.5);
+   for(int yy=cy-3;yy<=cy+3;yy++)for(int xx=cx-3;xx<=cx+3;xx++){var q=new Rectangle(xx,yy,best.R.Width,best.R.Height);if(!In(q)||!Separate(q,best.R))continue;var t=Eval(f,q,px,py,r);if(t.Valid&&(!alternative.Valid||t.Quality>alternative.Quality))alternative=t;}
+   if(refined.Count>=6||alternative.Quality>=.99)break;
+  }
+  return best;
+ }
+ struct PartMatch {public double Head,Middle,Lower,ColorHead,ColorMiddle,ColorLower,TopTwo;public int Strong,Mask;public bool Reliable;}
+ PartMatch Parts(Pixels f,Rectangle r){
+  if(!In(r))return new PartMatch();Offsets(r.Width,r.Height);int start=r.Y*(w+1)+r.X;double[] q=new double[3],col=new double[3];
+  for(int part=0;part<3;part++){int first=part*4*NX,last=first+4*NX;double sum=0,ss=0,asum=0,ass=0,dot=0,cc=0,weight=0;for(int k=first;k<last;k++){int a=start+offsets[k],b=a+spanX,c=a+spanY,d=c+spanX,vl=Pixels.Average(f.IL,a,b,c,d,area),u=Pixels.Average(f.IU,a,b,c,d,area),v=Pixels.Average(f.IV,a,b,c,d,area),wk=Weight[k];
+   double refL=anchor.L[k];weight+=wk;sum+=wk*vl;ss+=wk*vl*vl;asum+=wk*refL;ass+=wk*refL*refL;dot+=wk*vl*refL;cc+=wk*(Math.Min(55,Math.Abs(u-anchor.U[k]))+Math.Min(55,Math.Abs(v-anchor.V[k])));}
+   double sa=Math.Sqrt(Math.Max(0,ass/weight-(asum/weight)*(asum/weight))),sf=Math.Sqrt(Math.Max(0,ss/weight-(sum/weight)*(sum/weight)));col[part]=Clamp(1-cc/(weight*90),0,1);
+   if(sa<7||sf<6){q[part]=0;continue;}
+   double corr=Clamp((dot/weight-asum*sum/(weight*weight))/(sa*sf),0,1);q[part]=.72*corr+.28*col[part];
+  }
+  int strong=0,mask=0;for(int i=0;i<3;i++)if(q[i]>=.75&&col[i]>=.73){strong++;mask|=1<<i;}
+  double top=(q[0]+q[1]+q[2]-Math.Min(q[0],Math.Min(q[1],q[2])))*.5;
+  bool reliable=strong>=2&&top>=.80&&(q[0]>=.75&&col[0]>=.73||q[1]>=.84&&q[2]>=.84&&col[1]>=.82&&col[2]>=.82);
+  return new PartMatch{Head=q[0],Middle=q[1],Lower=q[2],ColorHead=col[0],ColorMiddle=col[1],ColorLower=col[2],TopTwo=top,Strong=strong,Mask=mask,Reliable=reliable};
+ }
+ bool MotionConsistent(Rectangle r,double dt){if(!In(r))return false;double cx=Box.X+Box.Width*.5,cy=Box.Y+Box.Height*.5,px=cx+Clamp(vx*Math.Min(.24,dt),-13,13),py=cy+Clamp(vy*Math.Min(.24,dt),-10,10);
+  double dx=r.X+r.Width*.5-px,dy=r.Y+r.Height*.5-py;double ratio=r.Width/(double)Box.Width;
+  return Math.Abs(dx)<=Math.Max(9,Box.Width*.32)&&Math.Abs(dy)<=Math.Max(7,Box.Height*.23)&&ratio>=.82&&ratio<=1.20;
+ }
+ double MinWeak{get{return Sensitivity==0?.62:Sensitivity==2?.50:.55;}}
+ bool WeakCandidate(Pixels f,Match candidate,Match alt,double dt,out PartMatch parts){
+  parts=new PartMatch();if(!candidate.Valid||candidate.Quality<MinWeak||candidate.A<MinWeak-.055||candidate.C<.44||!MotionConsistent(candidate.R,dt))return false;
+  parts=Parts(f,candidate.R);if(!parts.Reliable)return false;if(State=="DEGRADED"&&lastWeakMask!=0){int shared=lastWeakMask&parts.Mask;if(shared!=3&&shared!=5&&shared!=6&&shared!=7)return false;if(parts.TopTwo<lastWeakTop-.115)return false;}
+  if(alt.Valid&&Separate(candidate.R,alt.R)&&alt.Quality>=candidate.Quality-.10){var other=Parts(f,alt.R);if(other.Reliable&&other.TopTwo>=parts.TopTwo-.07)return false;if(alt.Quality>candidate.Quality+.12)return false;}
+  return true;
+ }
+ Match FindPartial(Pixels f,Match best,Match alt,double dt,out PartMatch evidence){
+  evidence=new PartMatch();Match found=new Match{Rank=-2};double rank=-2;
+  PartMatch pm;if(WeakCandidate(f,best,alt,dt,out pm)){found=best;evidence=pm;rank=pm.TopTwo+.20*best.Quality;}
+  double px=Box.X+Box.Width*.5+Clamp(vx*Math.Min(.24,dt),-13,13),py=Box.Y+Box.Height*.5+Clamp(vy*Math.Min(.24,dt),-10,10);
+  int radius=Math.Min(9,Math.Max(4,(int)(w*.021)));
+  foreach(double scale in new double[]{.94,1,1.06}){int rw=(int)Math.Round(Box.Width*scale),rh=(int)Math.Round(origH*rw/(double)origW),cx=(int)Math.Round(px-rw*.5),cy=(int)Math.Round(py-rh*.5);
+   for(int y=cy-radius;y<=cy+radius;y+=2)for(int x=cx-radius;x<=cx+radius;x+=2){var r=new Rectangle(x,y,rw,rh);if(!MotionConsistent(r,dt))continue;
+    var a=Eval(f,r,px,py,radius);PartMatch p;if(!WeakCandidate(f,a,alt,dt,out p))continue;double rr=p.TopTwo+.20*a.Quality-.020*(Math.Abs(x-cx)+Math.Abs(y-cy))/Math.Max(1,radius);if(rr>rank){rank=rr;found=a;evidence=p;}
+   }
+  }return found;
+ }
+ public void Lock(Pixels f,Rectangle r){
+  r=Rectangle.Intersect(new Rectangle(0,0,f.W,f.H),r);
+  if(r.Width<16||r.Height<20||r.Width>f.W*.58||r.Height>f.H*.92)throw new Exception("Kotak terlalu kecil atau besar. Pilih kepala dan dada satu orang saja.");
+  var a=new Template();a.Read(f,r,1);if(a.Std<8.5)throw new Exception("Kotaknya terlalu polos. Sertakan kepala dan detail baju.");
+  anchor=a;adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lost=0;ambiguityHold=false;abruptHold=false;priorQuality=priorColor=1;weakSpan=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;recover=holdMiss=stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;Emit=true;
+ }
+ public void Pause(){State="PAUSED";StopMotion();Info="Gerakan otomatis mati.";Emit=false;}
+ public void Wide(){View=Goal=Window.Wide;panVX=panVY=zoomV=0;Box=Rectangle.Empty;State="PAUSED";Info="Frame lebar. Pilih orang untuk mulai lagi.";Emit=true;}
+ public void TakeWide(){if(ExternalMotion){Goal=Window.Wide;panVX=panVY=zoomV=0;}else Wide();State="LOST";Info="Target hilang. Pilih ulang; tidak mencari orang baru.";}
+ public void NoFrame(){Pause();Info="Preview putus. Frame ditahan; sambungkan dan pilih ulang.";}
+ void Ease(Window aim,double dt){double gain=1-Math.Exp(-dt*4.5),move=Math.Max(.002,Math.Min(.16,.78*dt));double z=View.Z+Clamp((aim.Z-View.Z)*gain,-1.2*dt,1.2*dt);if(Math.Abs(z-aim.Z)<.001)z=aim.Z;double m=.5/z;double x=View.X+Clamp((aim.X-View.X)*gain,-move,move),y=View.Y+Clamp((aim.Y-View.Y)*gain,-move,move);View=new Window(Clamp(x,m,1-m),Clamp(y,m,1-m),z);}
+ public void SeedView(Window v){View=Goal=v;panVX=panVY=zoomV=0;}
+ void StopMotion(){Goal=View;panVX=panVY=zoomV=0;}
+ void Aim(Window v,double dt){Goal=v;if(!ExternalMotion)Ease(v,dt);}
+ public bool MotionPending{get{return ExternalMotion&&Armed&&State!="HOLD"&&(Math.Abs(View.X-Goal.X)>.00012||Math.Abs(View.Y-Goal.Y)>.00012||Math.Abs(View.Z-Goal.Z)>.00016||Math.Abs(panVX)+Math.Abs(panVY)+Math.Abs(zoomV)>.003);}}
+ static double Approach(double a,double b,double step){return a+Clamp(b-a,-step,step);}
+ static double Axis(double pos,double target,ref double velocity,double maxV,double accel,double dt){double d=target-pos;if(Math.Abs(d)<.00012){velocity=0;return target;}double direction=Math.Sign(d);if(velocity*direction<0){velocity=Approach(velocity,0,accel*2.1*dt);return pos+velocity*dt;}double desired=direction*Math.Min(maxV,Math.Min(Math.Abs(d)*6.2,Math.Sqrt(2*accel*Math.Abs(d))));velocity=Approach(velocity,desired,accel*dt);double delta=velocity*dt;if(Math.Abs(delta)>=Math.Abs(d)){velocity=0;return target;}return pos+delta;}
+ public bool AdvanceMotion(double elapsed){if(!MotionPending)return false;double dt=Clamp(elapsed,.003,.105);double factor=State=="DEGRADED"?.55:1;var old=View;double z=Axis(old.Z,Goal.Z,ref zoomV,1.16*factor,3.7*factor,dt);z=Clamp(z,1,2);double m=.5/z,tx=Clamp(Goal.X,m,1-m),ty=Clamp(Goal.Y,m,1-m);double x=Axis(old.X,tx,ref panVX,.70*factor,2.5*factor,dt),y=Axis(old.Y,ty,ref panVY,.62*factor,2.4*factor,dt);double nx=Clamp(x,m,1-m),ny=Clamp(y,m,1-m);if(nx!=x)panVX=0;if(ny!=y)panVY=0;View=new Window(nx,ny,z);return Math.Abs(old.X-nx)+Math.Abs(old.Y-ny)+Math.Abs(old.Z-z)>.000001;}
+ void Hold(double seconds,double dt,bool ambiguous){if(State!="HOLD"){recover=holdMiss=0;lost=0;ambiguityHold=false;}if(ambiguous)ambiguityHold=true;State="HOLD";StopMotion();stable=0;strongRun=0;lost+=Math.Max(.005,seconds);Info=ambiguous?"Ada sumber mirip. Framing ditahan.":"Target meragukan. Menunggu target yang sama.";
+  if(lost>=Clamp(HoldSeconds,.75,3.0)){State="LOST";Info="Target hilang. Kembali lebar; pilih ulang.";Aim(Window.Wide,dt);}}
+ // The outside of the initial box can contain a neighbouring singer.
+ // Check the central head and shirt samples independently against the locked appearance.
+ bool CoreVisible(Pixels f,Rectangle r) {
+    Offsets(r.Width,r.Height);
+    int start=r.Y*f.Pitch+r.X;
+    int head=0,shirt=0;
+    for(int row=0;row<NY;row++)for(int col=3;col<7;col++){
+        int k=row*NX+col,a=start+offsets[k],b=a+spanX,c=a+spanY,d=c+spanX;
+        double dl=Math.Abs(Pixels.Average(f.IL,a,b,c,d,area)-anchor.L[k]);
+        double du=Math.Abs(Pixels.Average(f.IU,a,b,c,d,area)-anchor.U[k]);
+        double dv=Math.Abs(Pixels.Average(f.IV,a,b,c,d,area)-anchor.V[k]);
+        if(dl<38 && du+dv<34){if(row<4)head++;else shirt++;}
+    }
+    return head>=11 && shirt>=22;
+ }
+ // A side turn narrows shoulders without proportionally shrinking the head-to-chest height.
+ // Only search around the locked person's projected position. Never use this to acquire a new target.
+ double PredictionError(Rectangle r,double dt) {
+    double dx=r.X+r.Width*.5-Box.X-Box.Width*.5-Clamp(vx*Math.Min(.24,dt),-18,18);
+    double dy=r.Y+r.Height*.5-Box.Y-Box.Height*.5-Clamp(vy*Math.Min(.24,dt),-12,12);
+    return Math.Sqrt(dx*dx+dy*dy);
+ }
+ Match FollowTurn(Pixels f,double dt,Match best,Match alt) {
+    Match none=new Match();
+    if(State!="TRACKING" || everStrong<3 || ambiguityHold || abruptHold)return none;
+    double px=Box.X+Box.Width*.5+Clamp(vx*Math.Min(.24,dt),-18,18);
+    double py=Box.Y+Box.Height*.5+Clamp(vy*Math.Min(.24,dt),-12,12);
+    int rh=Box.Height;
+    int front=(int)Math.Round(origW*rh/(double)origH);
+    int margin=Math.Min(10,Math.Max(5,front/5));
+    var local=new Match{Rank=-2};
+    foreach(double factor in new double[]{.55,.63,.72,.81,.91,1.0}) {
+        int rw=Math.Max(12,(int)Math.Round(front*factor));
+        if(rw<Box.Width*.70 || rw>Box.Width*1.24)continue;
+        int x0=(int)Math.Round(px-rw*.5),y0=(int)Math.Round(py-rh*.5);
+        for(int yy=-2;yy<=2;yy+=2)for(int xx=-margin;xx<=margin;xx+=2) {
+            var rect=new Rectangle(x0+xx,y0+yy,rw,rh);
+            if(!In(rect))continue;
+            var m=Eval(f,rect,px,py,margin);
+            if(m.Valid) {
+                m.Rank-=.08*Math.Abs(Math.Log(rect.Width/(double)Box.Width))+.020*PredictionError(rect,dt);
+                if(m.Rank>local.Rank)local=m;
+            }
+        }
+    }
+    if(!local.Valid)return none;
+    var seed=local.R;
+    for(int x=seed.X-1;x<=seed.X+1;x++)for(int y=seed.Y-1;y<=seed.Y+1;y++){
+        var rect=new Rectangle(x,y,seed.Width,seed.Height);
+        if(!In(rect))continue;
+        var m=Eval(f,rect,px,py,margin);
+        if(m.Valid) {
+                m.Rank-=.08*Math.Abs(Math.Log(rect.Width/(double)Box.Width))+.020*PredictionError(rect,dt);
+                if(m.Rank>local.Rank)local=m;
+            }
+    }
+    if(local.C<.74 || PredictionError(local.R,dt)>margin+1)return none;
+    var parts=Parts(f,local.R);
+    bool alongPath=FollowsPath(local,dt);
+    bool core=alongPath && parts.Head>.55 && parts.TopTwo>.70 && local.C>.78 && CoreVisible(f,local.R);
+    bool profile=core || alongPath && Box.Width<front*.82 && Math.Abs(local.R.Width-Box.Width)<=3 &&
+        parts.Head>.60 && parts.TopTwo>.72 && parts.ColorHead>.74 && Math.Min(parts.ColorMiddle,parts.ColorLower)>.70 && parts.ColorMiddle+parts.ColorLower>1.48 && local.C>.76;
+    bool steady=alongPath && parts.Reliable && parts.TopTwo>=.86 && local.C>.78;
+    if(local.Quality<(core?.67:profile?.70:steady?.74:.81) || local.A<(core?.66:profile?.69:steady?.73:.80))return none;
+    bool headAndShirt=alongPath && parts.Head>.84 && parts.ColorHead>.78 &&
+                       Math.Max(parts.ColorMiddle,parts.ColorLower)>.75 && parts.TopTwo>.79;
+    if(!profile && !headAndShirt && (!parts.Reliable || parts.TopTwo<.82 || parts.Head<.68))return none;
+    foreach(var rival in new[]{best,alt}) {
+        if(!rival.Valid || !Separate(rival.R,local.R) || rival.Quality<local.Quality-.08)continue;
+        // A similar jersey is not a reason to move away from a clear, continuous trajectory.
+        if(PredictionError(rival.R,dt)<Math.Max(Box.Width*.40,margin*1.8) ||
+           PredictionError(local.R,dt)>margin || (!alongPath && local.Quality<.88 && !(parts.TopTwo>.91 && local.C>.90 && local.Quality>.86)) || local.C<(alongPath?.76:.80) ||
+           (Math.Abs(vx)*dt<1 && Math.Abs(local.R.X+local.R.Width*.5-Box.X-Box.Width*.5)<2))
+            return none;
+    }
+    return local;
+ }
+ bool FollowsPath(Match m,double dt) {
+    double dx=m.R.X+.5*m.R.Width-Box.X-.5*Box.Width;
+    return Math.Abs(vx)*dt>1.5 && dx*vx>0 && PredictionError(m.R,dt)<=Math.Max(3,Box.Width*.12);
+ }
+
+ public void Tick(Pixels f,double seconds){
+  Emit=false;if(!Armed)return;Emit=true;double dt=Clamp(seconds,.005,.35);if(f.W!=w||f.H!=h){NoFrame();return;}if(State=="LOST"){Aim(Window.Wide,dt);return;}
+  Match alt;var best=Search(f,seconds,out alt);Score=best.Valid?best.Quality:0;AlternateScore=alt.Valid?alt.Quality:0;AnchorColor=best.Valid?best.C:0;PartsAgreed=0;AnchorParts=0;
+  bool ambiguous=best.Valid&&alt.Valid&&alt.Quality>=best.Quality-.028&&alt.A>=best.A-.045&&alt.Quality>.69;
+  bool localMatch=false,consistentWalk=false;
+  bool shapeJump=best.Valid && best.R.Width>Box.Width*1.34 && Box.Width*origH<Box.Height*origW*.82;
+  bool distant=best.Valid && (shapeJump || PredictionError(best.R,dt)>Math.Max(9,Box.Width*.40));
+  if(ambiguous || distant || best.Quality<.925 || alt.Quality>best.Quality-.08 || Box.Width*origH<Box.Height*origW*.91) {
+    var candidate=FollowTurn(f,dt,best,alt);
+    consistentWalk=candidate.Valid && (FollowsPath(candidate,dt) || (candidate.Quality>.86 && candidate.C>.90 && PredictionError(candidate.R,dt)<=Math.Max(6,Box.Width*.21)));
+    if(candidate.Valid && (ambiguous || distant || candidate.Quality>best.Quality+.012 || consistentWalk && (candidate.Quality>=best.Quality-.025 || PredictionError(best.R,dt)>Box.Width*.22))) {
+        best=candidate;localMatch=true;ambiguous=false;
+        Score=best.Quality;AnchorColor=best.C;
+    }
+  }
+  // Reject a sharp reversal toward a stationary background singer when appearance also changes.
+  double step=best.R.X+best.R.Width*.5-Box.X-Box.Width*.5;
+  bool reversal=State=="TRACKING" && Math.Abs(vx)*dt>1.5 && step*vx<0 &&
+      Math.Abs(step)>1 && best.Quality<.82 && PredictionError(best.R,dt)>Math.Max(3,Box.Width*.11);
+  if(!localMatch && (reversal || (distant && best.Quality>.70 && (State!="HOLD" || Math.Abs(vx)*dt>1.5)))) {
+      Hold(seconds,dt,true);return;
+  }
+  double threshold=Sensitivity==0?.76:Sensitivity==2?.64:.67;
+  bool continuing=State=="TRACKING"||State=="DEGRADED";
+  bool abrupt=!(localMatch && consistentWalk) && State=="TRACKING"&&everStrong>=6&&priorQuality>.91&&best.Valid&&best.Quality<priorQuality-.105&&best.C<priorColor-.037;
+  bool good=best.Valid&&best.Quality>=threshold&&best.A>=threshold-.06&&best.C>=.56&&!ambiguous;bool reconfirm=State=="DEGRADED"&&good&&(best.C<priorColor-.075||best.A<priorQuality-.095);if(reconfirm)good=false;
+  bool weak=false;PartMatch part=new PartMatch();
+  // Low whole-box confidence alone is not enough to take control. Two immutable local anchors, motion and uniqueness must agree.
+  if(!ambiguous&&(!good||abrupt)&&(continuing||State=="HOLD")&&everStrong>=3&&!ambiguityHold&&!abruptHold&&weakSpan<Clamp(HoldSeconds+.65,1.4,3.0)){
+   var partial=FindPartial(f,best,alt,dt,out part);
+   if(partial.Valid){bool maskedPart=(part.Head<.66||part.Middle<.66||part.Lower<.66);
+    if((!abrupt&&!reconfirm)||maskedPart&&part.TopTwo>=.85&&part.Strong>=2){best=partial;weak=true;good=false;Score=best.Quality;AnchorColor=best.C;PartsAgreed=part.Strong;AnchorParts=part.TopTwo;}}
+  }
+  if((abrupt||reconfirm)&&!weak){abruptHold=true;recover=0;Hold(seconds,dt,false);Info="Pola target berubah mendadak. Framing ditahan.";return;}
+  if(!good&&!weak){recover=0;holdMiss++;Hold(seconds,dt,ambiguous);return;}
+  if(State=="HOLD"){
+   double distX=best.R.X+best.R.Width*.5-Box.X-Box.Width*.5,distY=best.R.Y+best.R.Height*.5-Box.Y-Box.Height*.5;
+   bool strong=!ambiguityHold&&(!abruptHold||(best.Quality>=priorQuality-.045&&best.C>=priorColor-.028))&&lost<=Math.Min(1.45,HoldSeconds*.83)&&best.A>=.74&&best.Quality>=.75&&best.C>=.70&&(!alt.Valid||best.Quality-alt.Quality>.10)&&!ambiguous&&Math.Abs(distX)<Math.Max(25,Box.Width*1.30)&&Math.Abs(distY)<Math.Max(18,Box.Height*.85);
+   // Limited recovery from a very brief hold with unusually strong part evidence; never recover ambiguous identities.
+   bool partRecover=weak&&!ambiguityHold&&!abruptHold&&lost<=.7&&part.TopTwo>=.85&&best.Quality>=Math.Max(.58,MinWeak)&&MotionConsistent(best.R,dt);
+   if(!strong&&!partRecover){recover=0;Hold(seconds,dt,ambiguous);return;}
+   if(recover!=0&&Separate(tentative,best.R))recover=0;tentative=best.R;recover++;
+   if(recover<(partRecover&&!strong?3:2)){Hold(seconds,dt,false);return;}
+   Info="Target yang sama ditemukan lagi.";vx=vy=0;
+  }else Info=weak?"Cocok rendah; bagian tubuh dan arah gerak masih cocok.":"Mengikuti target pilihan.";
+  double dx=(best.R.X+best.R.Width*.5)-(Box.X+Box.Width*.5),dy=(best.R.Y+best.R.Height*.5)-(Box.Y+Box.Height*.5);
+  if(weak){vx=.82*vx+.18*Clamp(dx/dt,-170,170);vy=.82*vy+.18*Clamp(dy/dt,-120,120);weakSpan+=Math.Max(.005,seconds);lastWeakMask=part.Mask;lastWeakTop=part.TopTwo;strongRun=0;stable=0;State="DEGRADED";}
+  else{vx=.60*vx+.40*Clamp(dx/dt,-240,240);vy=.60*vy+.40*Clamp(dy/dt,-170,170);priorQuality=.82*priorQuality+.18*best.Quality;priorColor=.82*priorColor+.18*best.C;stable++;strongRun++;everStrong=Math.Min(100,everStrong+1);if(strongRun>=2){weakSpan=0;lastWeakMask=0;lastWeakTop=0;}State="TRACKING";}
+  Box=best.R;lost=0;ambiguityHold=false;abruptHold=false;recover=holdMiss=0;
+  // Never learn from degraded or uncertain observations.
+  if(!weak&&!localMatch&&stable>=4&&best.A>.84&&best.Quality>.88&&best.C>.80&&(!alt.Valid||best.Quality-alt.Quality>.045)){adapt.Read(f,Box,.06);}
+  double z=Clamp(Zoom,1.1,2.0),m=.5/z,tx=Clamp((Box.X+.5*Box.Width)/w,m,1-m),ty=Clamp((Box.Y+.5*Box.Height)/h+.105/z,m,1-m);
+  if(!weak && strongRun>=3 && Math.Abs(vx)>w*.045 && Math.Sign(vx)==Math.Sign(dx))
+      tx=Clamp(tx+Clamp(vx*.075/w,-.021,.021),m,1-m);
+  if(ExternalMotion){if(Math.Abs(tx-Goal.X)<.024)tx=Goal.X;if(Math.Abs(ty-Goal.Y)<.029)ty=Goal.Y;tx=Clamp(tx,m,1-m);ty=Clamp(ty,m,1-m);}else{if(Math.Abs(tx-View.X)<.024)tx=View.X;if(Math.Abs(ty-View.Y)<.029)ty=View.Y;}Aim(new Window(tx,ty,z),weak?dt*.5:dt);
+ }
+
+}
+public static class Demo {
+ public static Bitmap Frame(int x,int y,bool visible,int other){var b=new Bitmap(320,180);using(var g=Graphics.FromImage(b)){using(var sky=new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0,0,320,180),Color.FromArgb(34,51,65),Color.FromArgb(62,84,86),90f))g.FillRectangle(sky,0,0,320,180);
+ using(var fin=new SolidBrush(Color.FromArgb(57,75,79)))for(int k=0;k<19;k++)g.FillRectangle(fin,k*18+5,20,2,120);
+ using(var warm=new SolidBrush(Color.FromArgb(246,209,150))){g.FillRectangle(warm,157,21,3,27);g.FillRectangle(warm,149,29,19,3);}
+ using(var wood=new SolidBrush(Color.FromArgb(104,82,67)))g.FillRectangle(wood,0,142,320,38);
+ using(var edge=new Pen(Color.FromArgb(153,120,90))){g.DrawLine(edge,0,143,320,143);g.DrawLine(edge,0,164,320,164);}
+ using(var front=new SolidBrush(Color.FromArgb(119,85,61)))g.FillPolygon(front,new[]{new Point(132,88),new Point(179,88),new Point(175,138),new Point(136,138)});
+ using(var top=new SolidBrush(Color.FromArgb(186,143,95)))g.FillRectangle(top,129,84,53,6);
+ g.DrawLine(Pens.DarkSlateGray,164,84,161,74);if(other>=0){g.FillRectangle(Brushes.DarkSlateGray,other+3,121,8,19);g.FillRectangle(Brushes.DarkSlateGray,other+15,121,8,19);}if(visible){g.FillRectangle(Brushes.MidnightBlue,x+3,y+39,7,22);g.FillRectangle(Brushes.MidnightBlue,x+15,y+39,7,22);}if(other>=0){g.FillEllipse(Brushes.Bisque,other+5,69,13,14);g.FillRectangle(Brushes.MediumPurple,other,83,27,38);}
+ if(visible){g.FillRectangle(Brushes.DarkSlateBlue,x,y,25,39);g.FillEllipse(Brushes.PeachPuff,x+5,y+1,15,14);g.FillRectangle(Brushes.Teal,x+1,y+16,23,23);g.DrawLine(Pens.White,x+3,y+18,x+20,y+33);g.DrawLine(Pens.Gold,x+4,y+31,x+16,y+18);}}
+ return b;}
+}
+}

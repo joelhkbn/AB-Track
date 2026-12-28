@@ -1,0 +1,113 @@
+﻿AB Track 0.8.3
+Pilih WL saat belum berhimpitan. Tarik kotak rapat mencakup kepala dan dada, lalu Kunci pilihan.
+Jika tertutup atau ragu, gunakan Tahan atau Lebar. Setelah LOST, pilih ulang.
+Bingkai turun sekitar 5% tinggi tayangan jika masih ada ruang. Zoom 1,3x memberi ruang tambahan.
+Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 dulu.
+Uji di gladi. Hasil pelacakan bergantung pada cahaya, jarak, dan kemiripan pakaian.
+AB Track 0.8.3
+Dibuat oleh Joel Hukubun
+
+TRACKING KAMERA 0.8.3
+- Klik Tracking untuk memperbesar Preview. Klik OBS untuk membuka Koneksi
+  WebSocket. Klik Setting atau roda gigi untuk membuka Setelan. Tentang
+  memuat informasi aplikasi dan pintasan.
+- Tarik bagian atas untuk memindahkan jendela. Tarik tepi untuk mengubah
+  ukuran. Klik dua kali judul untuk memperbesar atau mengembalikan ukuran.
+- Panggung ungu hanya tampil di Demo. Kamera OBS memakai gambar aslinya.
+- Koneksi WebSocket langsung terbuka saat aplikasi dimulai. Klik Koneksi OBS
+  untuk membuka atau menutup panel. Tutup panel untuk memperbesar Preview.
+- OBS Terdeteksi berarti proses OBS Studio terlihat di Windows. Ini belum
+  memastikan kamera terhubung atau siaran dimulai. AB Track menunggu klik
+  Hubungkan sebelum menghubungi WebSocket.
+- Untuk latihan tanpa OBS, tarik kotak di kepala dan dada figur hijau.
+  Klik Kunci pilihan. Tahan berhenti di posisi terakhir. Lebar kembali penuh.
+- DEMO OFFLINE dan OBS LOKAL menunjukkan asal gambar. Status di sebelahnya
+  menunjukkan kondisi tracking. TRACKING di demo hanya mengikuti simulasi.
+- Garis putih putus-putus menandai bingkai tayang saat diperbesar.
+  Bagian yang diredupkan dan tanda sudut target hanya muncul di Preview.
+- Koneksi OBS membuka port, password WebSocket, Detail tracking dan Sumber OBS.
+  Setelah terhubung, klik Koneksi OBS untuk membuka panel ini lagi.
+- Setelan memuat Kepekaan, Tahan (dtk), dan Gerak. Klik roda gigi
+  sekali lagi untuk menutup. Zoom tetap tersedia di bawah Preview.
+
+SATU KAMERA, DUA TAMPILAN
+Pilih pembicara sekali. Ketika kamu sendiri mengganti scene dari kamera penuh
+ke Pembacaan Firman, kotak kamera kecil mengikuti pembicara yang sama.
+AB Track tidak memindah scene, menyentuh teks ayat, mixer atau audio.
+
+SUDAH PAKAI VERSI SEBELUMNYA?
+Saat tidak live, klik Tahan di versi lama, lalu tutup aplikasi lamanya.
+Biarkan scene dan sumber kamera yang sudah berfungsi seperti semula.
+Khususnya, JANGAN ganti nama "CunTrack - Frame": ini nama scene di OBS,
+bukan nama program. Tidak perlu menambah kamera atau menyusun ulang PiP.
+Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.3.exe atau Mulai-AB-Track.cmd.
+Mulanya DEMO OFFLINE. Jangan buka dua versi untuk mengontrol kamera bersamaan.
+
+APA YANG DIBUAT LEBIH MULUS?
+Bayangkan pembicara berjalan ke kanan. Pelacak membaca posisi pembicara
+dari gambar kamera; AB Track menggeser bidang potong menuju posisi itu
+secara bertahap di antara pembacaan. Laju pembacaan kamera, laju geser crop,
+dan FPS video yang ditayangkan OBS adalah tiga hal yang berbeda.
+Di Setelan > Gerak pilih 30 Hz (bawaan), 24 Hz atau 15 Hz. Angka itu target
+jumlah pembaruan gerak per detik, bukan FPS kamera. Kalau PC sibuk,
+coba 24 atau 15 Hz. Analisis tetap membaca paling banyak sekitar
+8 gambar/detik. Saat framing sudah pas, tidak perlu terus menggeser.
+Tidak perlu mengganti FPS siaran. Pan digital tidak menambah frame asli,
+memutar kamera fisik atau mengembalikan detail yang hilang karena zoom.
+Jika kamera aslinya patah-patah atau komputer sibuk mengolah siaran,
+gerakan pada hasil siaran masih bisa tersendat.
+
+MULAI SAAT GLADI
+1. Siapkan Wide Manual yang memakai kamera langsung, untuk cadangan. Coba
+   pertama kali di salinan scene collection saat tidak streaming/rekaman.
+2. OBS > Tools > WebSocket Server Settings: aktifkan server dan biarkan
+   autentikasi aktif. AB Track menyambung lokal (127.0.0.1). Di AB Track,
+   klik Koneksi OBS, isi port dan password WebSocket, bukan stream key. Klik Hubungkan.
+   Jangan buka port router dan jangan kirim password ke siapa pun.
+3. Pilih kamera asli pembicara jika diminta, bukan layar ayat. Setelah gambar
+   terlihat, tarik kotak cukup rapat mengelilingi kepala dan dada, lalu klik
+   Kunci pilihan. Tampilnya preview saja belum mengaktifkan gerakan.
+4. Coba berjalan ke kiri dan kanan. Pindah manual antara Kamera dan Firman.
+   AB Track boleh diminimalkan; jangan ditutup. Selama kamera mentah tetap
+   aktif dan tersambung, pelacakan tidak bergantung pada scene yang tampil.
+
+BARU MENYIAPKAN OBS?
+- Buat satu scene persis bernama "CunTrack - Frame". Tambah kamera dengan
+  Add Existing (gunakan yang sudah ada), aktifkan ikon mata dan Fit to Screen.
+  Rasio kamera dan kanvas perlu sama. Jangan letakkan filter crop pada
+  kamera mentah. Taruh ayat dan overlay di scene luar.
+- Di scene Kamera, tambahkan scene itu sebagai sumber dan Fit to Screen.
+  Di scene Pembacaan Firman, tambahkan scene yang SAMA di atas sumber ayat
+  lalu atur ukurannya sebagai PiP. Jangan membuka perangkat kamera yang sama
+  sebagai dua sumber terpisah atau menggandakan audio.
+
+KALAU TARGET LEPAS ATAU KAMU MAU AMBIL ALIH
+- TRACKING: mengikuti target. DEGRADED: bukti visual melemah; gerak lebih
+  hati-hati. HOLD: posisi crop ditahan; LOST: saat tersambung, kembali lebar.
+  Jika LOST, pilih target dan kunci ulang sendiri.
+- Angka Cocok bukan persentase kepastian identitas. Seimbang 55+ adalah
+  pilihan awal; coba Toleran 50+ jika skor sering di 50-an. Tetap butuh
+  kecocokan beberapa bagian tubuh, bukan cuma melewati angka itu.
+- Tahan berhenti di posisi sekarang. Spasi/Esc adalah pintasan saat jendela
+  AB Track aktif, bukan hotkey global OBS. Lebar kembali ke frame penuh.
+  Transform awal memulihkan posisi saat aplikasi terhubung.
+- Jangan mengatur transform di OBS sambil tracking; klik Tahan lebih dulu.
+  Jika operator mengubah ukuran/transform atau kamera, aplikasi bisa
+  melepas kontrol. Putus dan hubungkan ulang setelah susunan siap.
+- Putus koneksi atau menutup aplikasi tidak memulihkan crop otomatis.
+  Pindah ke Wide Manual bila perlu. Jika ingin kembali ke transform lama,
+  klik Transform awal SEBELUM Putus.
+- Orang tertutup mimbar, dua baju mirip, panggung gelap atau pembicara
+  keluar dari frame kamera asli bisa membuat target hilang. Zoom 1,3-1,5x
+  menyisakan ruang; monitor sendiri hasil siaran saat gladi.
+
+KALAU PREVIEW KOSONG
+Pastikan WebSocket terhubung, nama scene tepat, kamera langsung terlihat
+dan ikon matanya aktif. Jika kamera mati saat scene diganti, cek agar
+sumbernya tetap aktif. Jika preview ada tetapi tidak bisa dikunci,
+cek rasio kamera dan kanvas. Tidak perlu memberikan akses internet.
+
+
+
+
+
