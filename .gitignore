@@ -12,3 +12,5 @@ obj/
 .env
 .env.*
 .codex-attachments/
+
+!docs/*.png
