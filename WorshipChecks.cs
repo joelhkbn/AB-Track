@@ -13,13 +13,14 @@ class WorshipChecks {
         Console.WriteLine((ok?"PASS ":"FAIL ")+message);
         if(!ok)failed++;
     }
-    static void Person(Graphics g,int cx,int width,int dir,bool singer) {
+    static void Person(Graphics g,int cx,int width,int dir,bool singer) { Person(g,cx,width,dir,singer,Color.Teal); }
+    static void Person(Graphics g,int cx,int width,int dir,bool singer,Color shirt) {
         var state=g.Save();
         g.TranslateTransform(cx-width*.5f,58);
         g.ScaleTransform(width/34f,1);
         g.FillEllipse(Brushes.Black,7,0,20,20);
         g.FillEllipse(singer?Brushes.Bisque:Brushes.PeachPuff,10+dir*2,4,15,15);
-        g.FillRectangle(Brushes.Teal,0,19,34,31);
+        using(var sb=new SolidBrush(shirt))g.FillRectangle(sb,0,19,34,31);
         g.FillPolygon(Brushes.WhiteSmoke,new[]{new Point(9,19),new Point(17,28),new Point(25,19)});
         g.FillRectangle(Brushes.DarkSlateGray,2,33,30,4);
         g.FillRectangle(Brushes.DarkSlateGray,2,44,30,3);
@@ -263,6 +264,63 @@ class WorshipChecks {
             }
         }
     }
+    static Bitmap RivalScene(bool wlVisible,int rivalX,Color rivalShirt) {
+        using(var raw=new Bitmap(320,180))
+        using(var g=Graphics.FromImage(raw))
+        using(var stream=new MemoryStream()) {
+            g.Clear(Color.FromArgb(31,37,57));
+            for(int x=0;x<320;x+=17)g.DrawLine(Pens.DarkSlateGray,x,10,x,155);
+            g.FillRectangle(Brushes.SaddleBrown,129,102,62,46);
+            if(rivalX>-900)Person(g,rivalX,34,0,false,rivalShirt);
+            if(wlVisible)Person(g,160,34,0,false);
+            raw.Save(stream,ImageFormat.Jpeg);stream.Position=0;
+            using(var b=new Bitmap(stream))return new Bitmap(b);
+        }
+    }
+    static void DistantJumpRecovers() {
+        var tr=new Controller{ExternalMotion=true};
+        using(var b=Scene(160,34,0,0,true)) tr.Lock(new Pixels(b),new Rectangle(143,58,34,50));
+        for(int i=0;i<6;i++)using(var b=Scene(160,34,0,0,true)) tr.Tick(new Pixels(b),.125);
+        bool falseAmb=false;int on=0;
+        for(int i=0;i<5;i++)using(var b=Scene(190,34,0,0,true)) {
+            tr.Tick(new Pixels(b),.125);
+            if(tr.Info.Contains("dua target mirip")||tr.RequiresSelection)falseAmb=true;
+            if(tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-190)<=4)on++;
+        }
+        Check(!falseAmb&&on>=2&&tr.State=="TRACKING","distant jump is not two similar targets and re-locks tracked="+on+"/5 end="+tr.State);
+    }
+    static void DemoWideSelectionCrossing() {
+        var tr=new Controller{ExternalMotion=true};
+        bool falseAmb=false;int on=0;
+        for(int tick=42;tick<=342;tick++) {
+            int n=tick%300;
+            int x=(int)(135+88*Math.Sin(tick*.026));
+            int y=(int)(61+8*Math.Sin(tick*.017));
+            bool vis=n<235||n>249;
+            int other=290-(tick*2%285);
+            using(var b=Demo.Frame(x,y,vis,other)) {
+                if(tick==42){tr.Lock(new Pixels(b),new Rectangle(x,y,40,49));continue;}
+                tr.Tick(new Pixels(b),.125);
+                if(tr.Info.Contains("dua target mirip")||tr.RequiresSelection)falseAmb=true;
+                if(tick>=330&&tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-(x+12.5))<=12)on++;
+            }
+        }
+        Check(!falseAmb&&on>=10&&tr.State=="TRACKING","demo wide selection across crossing does not latch ambiguity tracked="+on+"/13 end="+tr.State);
+    }
+    static void DifferentShirtRival() {
+        var tr=new Controller{ExternalMotion=true};
+        var rival=Color.FromArgb(0,90,90);
+        using(var b=RivalScene(true,-999,rival)) tr.Lock(new Pixels(b),new Rectangle(143,58,34,50));
+        for(int i=0;i<6;i++)using(var b=RivalScene(true,-999,rival)) tr.Tick(new Pixels(b),.125);
+        using(var b=RivalScene(false,240,rival)) tr.Tick(new Pixels(b),.125);
+        bool falseAmb=false;int on=0;
+        for(int i=0;i<4;i++)using(var b=RivalScene(true,240,rival)) {
+            tr.Tick(new Pixels(b),.125);
+            if(tr.Info.Contains("dua target mirip")||tr.RequiresSelection)falseAmb=true;
+            if(tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-160)<=4)on++;
+        }
+        Check(!falseAmb&&on>=2&&tr.State=="TRACKING","different-shirt rival does not latch ambiguity tracked="+on+"/4 end="+tr.State);
+    }
     static void PhotoCheck() {
         var p=new Photo();var b=new Binding(p,"Synthetic");b.Attach().GetAwaiter().GetResult();
         foreach(int w in new[]{960,1280}){
@@ -274,6 +332,7 @@ class WorshipChecks {
     }
     [STAThread] public static int Main() {
         PhotoCheck();SharpPreview();Safety();
+        DistantJumpRecovers();DemoWideSelectionCrossing();DifferentShirtRival();
         foreach(int dir in new[]{1,-1}) {Walk(dir,false,false); Walk(dir,true,false);Walk(dir,false,true);Walk(dir,true,true);}
         foreach(int speed in new[]{3,4,6}) {Walk(1,true,true,speed);Walk(-1,true,true,speed);}
         StationaryTurn();DecoyPasses();DecoyCrosses();

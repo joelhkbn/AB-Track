@@ -229,8 +229,20 @@ public class Controller {
     bool covered=parts.Head>=.90 && parts.Middle>=.90 && parts.ColorHead>=.85 &&
         parts.ColorMiddle>=.85 && parts.Lower>=.73 && parts.ColorLower>=.80;
     if(!parts.Reliable || parts.TopTwo<.88 || (parts.Strong<3 && !covered))return none;
-    foreach(var rival in refinedPeaks)
-        if(Separate(rival.R,best.R))AlternateScore=Math.Max(AlternateScore,rival.Quality);
+    var distinct=new System.Collections.Generic.List<Match>();
+    foreach(var rp in refinedPeaks) {
+        int near=-1;
+        for(int i=0;i<distinct.Count;i++)if(!Separate(rp.R,distinct[i].R)){near=i;break;}
+        if(near>=0){if(rp.Quality>distinct[near].Quality)distinct[near]=rp;}
+        else distinct.Add(rp);
+    }
+    foreach(var rival in distinct) {
+        if(!Separate(rival.R,best.R) || rival.Quality<Score-.08)continue;
+        if(rival.A<best.A-.045)continue;
+        var rivalParts=Parts(f,rival.R);
+        if(!rivalParts.Reliable)continue;
+        AlternateScore=Math.Max(AlternateScore,rival.Quality);
+    }
     if(AlternateScore>=Score-.08){ambiguityHold=true;return none;}
     return best;
  }
@@ -338,6 +350,7 @@ public class Controller {
   }
   Match alt;var best=Search(f,seconds,out alt);Score=best.Valid?best.Quality:0;AlternateScore=alt.Valid?alt.Quality:0;AnchorColor=best.Valid?best.C:0;PartsAgreed=0;AnchorParts=0;
   bool ambiguous=best.Valid&&alt.Valid&&alt.Quality>=best.Quality-.028&&alt.A>=best.A-.045&&alt.Quality>.69;
+  if(ambiguous){var bp=Parts(f,best.R);var ap=Parts(f,alt.R);ambiguous=bp.Reliable&&ap.Reliable;}
   bool localMatch=false,consistentWalk=false;
   bool shapeJump=best.Valid && best.R.Width>Box.Width*1.34 && Box.Width*origH<Box.Height*origW*.82;
   if(shapeJump && ProfileReplaced(f,best,dt)){Hold(seconds,dt,true);return;}
@@ -355,7 +368,7 @@ public class Controller {
   bool reversal=State=="TRACKING" && Math.Abs(vx)*dt>1.5 && step*vx<0 &&
       Math.Abs(step)>1 && best.Quality<.82 && best.Quality>=.68 && PredictionError(best.R,dt)>Math.Max(3,Box.Width*.11);
   if(!localMatch && (reversal || (distant && best.Quality>.70))) {
-      Hold(seconds,dt,true);return;
+      Hold(seconds,dt,ambiguous);return;
   }
   double threshold=Sensitivity==0?.76:Sensitivity==2?.64:.67;
   bool continuing=State=="TRACKING"||State=="DEGRADED";

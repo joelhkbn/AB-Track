@@ -119,6 +119,26 @@ class RecoveryChecks {
             }
         }
     }
+    static void WideDemo() {
+        using(var f=new AppForm()) {
+            f.Show();
+            ((Timer)Field("timer").GetValue(f)).Stop();
+            var tr=(Controller)Field("tr").GetValue(f);
+            var p=(Preview)Field("pane").GetValue(f);
+            Field("tick").SetValue(f,41);
+            Frame(f);
+            p.Selection=new Rectangle(213,66,40,49);
+            Field("selecting").SetValue(f,true);
+            typeof(AppForm).GetMethod("Lock",Private).Invoke(f,null);
+            bool falseAmb=false;
+            var req=typeof(Controller).GetProperty("RequiresSelection",Private);
+            for(int t=43;t<=130;t++) {
+                Frame(f);
+                if(tr.Info.Contains("dua target mirip")||(req!=null&&(bool)req.GetValue(tr,null)))falseAmb=true;
+            }
+            Check(!falseAmb&&tr.State=="HOLD","demo wide selection does not latch two-similar-targets");
+        }
+    }
     [STAThread] static int Main() {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -126,6 +146,7 @@ class RecoveryChecks {
         Trace(1.5m);
         Trace(2.1m);
         Trace(2.4m);
+        WideDemo();
         return failures==0?0:1;
     }
 }
