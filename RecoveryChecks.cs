@@ -33,6 +33,8 @@ class RecoveryChecks {
             Check(bar.Value==137 && tracker.HoldSeconds==1.37,"exact input to slider");
             SendMessage(bar.Handle,0x100,new IntPtr((int)Keys.Home),IntPtr.Zero);
             Check(number.Value==.75m && tracker.HoldSeconds==.75,"lower limit");
+            SendMessage(bar.Handle,0x100,new IntPtr((int)Keys.End),IntPtr.Zero);
+            Check(number.Value==10m && tracker.HoldSeconds==10 && bar.Value==1000,"upper limit");
         }
         ((Button)f.Controls.Find("settings",true)[0]).PerformClick();
     }
@@ -73,6 +75,28 @@ class RecoveryChecks {
                 if(t==251)Check((int)Field("tick").GetValue(f)==251 && tr.State=="TRACKING" &&
                     Math.Abs(tr.Box.X-156)<=4 && tr.Info=="Target yang sama muncul lagi." && tr.Goal.Z>1,"resume framing on confirmation");
             }
+        }
+    }
+    static void TracePurple() {
+        using(var f=new AppForm()) {
+            f.Show();
+            ((Timer)Field("timer").GetValue(f)).Stop();
+            var tr=(Controller)Field("tr").GetValue(f);
+            var p=(Preview)Field("pane").GetValue(f);
+            Field("tick").SetValue(f,59);
+            Frame(f);
+            p.Selection=new Rectangle(170,69,27,52);
+            Field("selecting").SetValue(f,true);
+            typeof(AppForm).GetMethod("Lock",Private).Invoke(f,null);
+            bool wrong=false,relocked=false;
+            for(int t=61;t<=240;t++) {
+                Frame(f);
+                int other=290-(t*2%285);
+                bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                if(live && Math.Abs(tr.Box.X+tr.Box.Width*.5-(other+13.5))>9) wrong=true;
+                if(t==240) relocked=tr.State=="TRACKING"&&Math.Abs(tr.Box.X+tr.Box.Width*.5-(other+13.5))<=9;
+            }
+            Check(relocked&&!wrong,"purple figure re-locks after WL crossing in shipping demo loop");
         }
     }
     static void Identity() {
@@ -126,6 +150,7 @@ class RecoveryChecks {
         Trace(1.5m);
         Trace(2.1m);
         Trace(2.4m);
+        TracePurple();
         return failures==0?0:1;
     }
 }
