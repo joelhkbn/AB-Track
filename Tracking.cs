@@ -32,7 +32,7 @@ public class Controller {
  public bool Armed{get{return State=="TRACKING"||State=="DEGRADED"||State=="HOLD"||State=="LOST";}}
  const int NX=10,NY=12,N=NX*NY;
  static readonly int[] Weight=GridWeights();static readonly int Total=SumWeights();
- int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan;int strongRun,everStrong,lastWeakMask;double lastWeakTop;int stable;bool ambiguityHold;Rectangle relockBox;int relockCount;Template anchor,adapt;
+ int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan;int strongRun,everStrong,lastWeakMask;double lastWeakTop;int stable;bool ambiguityHold;Rectangle relockBox;int relockCount;Template anchor,adapt;double[] partA=new double[40],partF=new double[40],partTmp=new double[40];
  public bool Emit{get;private set;}
  static int[] GridWeights(){var v=new int[N];for(int y=0;y<NY;y++)for(int x=0;x<NX;x++)v[y*NX+x]=(x==0||x==NX-1?1:2)*(y==NY-1?1:2);return v;}
  static int SumWeights(){int n=0;foreach(int x in Weight)n+=x;return n;}
@@ -96,12 +96,18 @@ public class Controller {
   return best;
  }
  struct PartMatch {public double Head,Middle,Lower,ColorHead,ColorMiddle,ColorLower,TopTwo;public int Strong,Mask;public bool Reliable;}
+bool MostlyFlat(double[] v){
+ Array.Copy(v,partTmp,40);Array.Sort(partTmp);double med=(partTmp[19]+partTmp[20])*.5;
+ int near=0;for(int i=0;i<40;i++)if(Math.Abs(v[i]-med)<=12)near++;
+ return near>=36;
+}
  PartMatch Parts(Pixels f,Rectangle r){
   if(!In(r))return new PartMatch();Offsets(r.Width,r.Height);int start=r.Y*(w+1)+r.X;double[] q=new double[3],col=new double[3];
   for(int part=0;part<3;part++){int first=part*4*NX,last=first+4*NX;double sum=0,ss=0,asum=0,ass=0,dot=0,cc=0,weight=0;for(int k=first;k<last;k++){int a=start+offsets[k],b=a+spanX,c=a+spanY,d=c+spanX,vl=Pixels.Average(f.IL,a,b,c,d,area),u=Pixels.Average(f.IU,a,b,c,d,area),v=Pixels.Average(f.IV,a,b,c,d,area),wk=Weight[k];
-   double refL=anchor.L[k];weight+=wk;sum+=wk*vl;ss+=wk*vl*vl;asum+=wk*refL;ass+=wk*refL*refL;dot+=wk*vl*refL;cc+=wk*(Math.Min(55,Math.Abs(u-anchor.U[k]))+Math.Min(55,Math.Abs(v-anchor.V[k])));}
+   double refL=anchor.L[k];partA[k-first]=refL;partF[k-first]=vl;weight+=wk;sum+=wk*vl;ss+=wk*vl*vl;asum+=wk*refL;ass+=wk*refL*refL;dot+=wk*vl*refL;cc+=wk*(Math.Min(55,Math.Abs(u-anchor.U[k]))+Math.Min(55,Math.Abs(v-anchor.V[k])));}
    double sa=Math.Sqrt(Math.Max(0,ass/weight-(asum/weight)*(asum/weight))),sf=Math.Sqrt(Math.Max(0,ss/weight-(sum/weight)*(sum/weight)));col[part]=Clamp(1-cc/(weight*90),0,1);
-   if(sa<7||sf<6){q[part]=0;continue;}
+   bool aFlat=sa<7||MostlyFlat(partA),fFlat=sf<6||MostlyFlat(partF);
+   if(aFlat||fFlat){q[part]=(aFlat&&fFlat)?col[part]:0;continue;}
    double corr=Clamp((dot/weight-asum*sum/(weight*weight))/(sa*sf),0,1);q[part]=.72*corr+.28*col[part];
   }
   int strong=0,mask=0;for(int i=0;i<3;i++)if(q[i]>=.75&&col[i]>=.73){strong++;mask|=1<<i;}

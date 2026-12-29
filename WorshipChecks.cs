@@ -189,6 +189,32 @@ class WorshipChecks {
             Check(before==(hold>2.1?"HOLD":"LOST")&&relocked,"demo WL behind pulpit re-locked on first frame after reappearing hold="+hold+" before="+before+" end="+tr.State);
         }
     }
+    static void DemoPurpleCrossing() {
+        foreach(int lockTick in new[]{10,200}) {
+            var tr=new Controller{ExternalMotion=true};
+            int relock=-1;bool held=false,relockInfo=false;int wrong=0,on=0;
+            for(int tick=lockTick;tick<=lockTick+50;tick++){
+                int n=tick%300;
+                int x=(int)(135+88*Math.Sin(tick*.026));
+                int y=(int)(61+8*Math.Sin(tick*.017));
+                bool vis=n<235||n>249;
+                int other=290-(tick*2%285);
+                using(var b=Demo.Frame(x,y,vis,other)){
+                    if(tick==lockTick){tr.Lock(new Pixels(b),new Rectangle(other,69,27,52));continue;}
+                    tr.Tick(new Pixels(b),.125);
+                    for(int k=0;k<4;k++)tr.AdvanceMotion(.03125);
+                    double dx=tr.Box.X+.5*tr.Box.Width-(other+13.5);
+                    bool live=tr.State=="TRACKING"||tr.State=="DEGRADED";
+                    if(tr.State=="HOLD"||tr.State=="LOST")held=true;
+                    if(live){if(Math.Abs(dx)>9)wrong++;else on++;}
+                    if(held&&relock<0&&tr.State=="TRACKING"&&Math.Abs(dx)<=9){relock=tick;relockInfo=tr.Info=="Target yang sama muncul lagi.";}
+                }
+            }
+            int full=lockTick==10?48:235;
+            Check(held&&relock>=full&&relock<=full+2&&relockInfo&&wrong==0&&on>=38&&tr.State=="TRACKING"&&tr.Box.Width==27,
+                "demo purple figure re-locked after WL crossing lock="+lockTick+" relock="+relock+" tracked="+on+"/50 wrong="+wrong+" end="+tr.State);
+        }
+    }
     static void ReappearOtherSide() {
         var tr=new Controller{ExternalMotion=true};
         using(var b=Scene(160,34,0,0,true)) tr.Lock(new Pixels(b),new Rectangle(143,58,34,50));
@@ -280,6 +306,7 @@ class WorshipChecks {
         for(int speed=3;speed<=6;speed++)HiddenAtCrossing(speed);
         DemoPulpit();
         DemoReappear();
+        DemoPurpleCrossing();
         ReappearOtherSide();
         LongHold();
         foreach(int speed in new[]{3,4,5,6}) {DecoyAhead(speed,34);DecoyAhead(speed,40);}
