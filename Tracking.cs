@@ -30,7 +30,7 @@ public class Controller {
  public bool Armed{get{return State=="TRACKING"||State=="DEGRADED"||State=="HOLD"||State=="LOST";}}
  const int NX=10,NY=12,N=NX*NY;
  static readonly int[] Weight=GridWeights();static readonly int Total=SumWeights();
- int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan;int strongRun,everStrong,lastWeakMask;double lastWeakTop;bool abruptHold; int recover,stable,holdMiss;bool ambiguityHold;Rectangle tentative;Template anchor,adapt;
+ int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan; int widthDir;int strongRun,everStrong,lastWeakMask;double lastWeakTop;bool abruptHold; int recover,stable,holdMiss;bool ambiguityHold;Rectangle tentative;Template anchor,adapt;
  public bool Emit{get;private set;}
  static int[] GridWeights(){var v=new int[N];for(int y=0;y<NY;y++)for(int x=0;x<NX;x++)v[y*NX+x]=(x==0||x==NX-1?1:2)*(y==NY-1?1:2);return v;}
  static int SumWeights(){int n=0;foreach(int x in Weight)n+=x;return n;}
@@ -112,6 +112,8 @@ public class Controller {
   return Math.Abs(dx)<=Math.Max(9,Box.Width*.32)&&Math.Abs(dy)<=Math.Max(7,Box.Height*.23)&&ratio>=.82&&ratio<=1.20;
  }
  double MinWeak{get{return Sensitivity==0?.62:Sensitivity==2?.50:.55;}}
+ double TurnMin{get{return Sensitivity==0?.68:Sensitivity==2?.55:.58;}}
+ double TurnAMin{get{return Sensitivity==0?.66:Sensitivity==2?.53:.56;}}
  bool WeakCandidate(Pixels f,Match candidate,Match alt,double dt,out PartMatch parts){
   parts=new PartMatch();if(!candidate.Valid||candidate.Quality<MinWeak||candidate.A<MinWeak-.055||candidate.C<.44||!MotionConsistent(candidate.R,dt))return false;
   parts=Parts(f,candidate.R);if(!parts.Reliable)return false;if(State=="DEGRADED"&&lastWeakMask!=0){int shared=lastWeakMask&parts.Mask;if(shared!=3&&shared!=5&&shared!=6&&shared!=7)return false;if(parts.TopTwo<lastWeakTop-.115)return false;}
@@ -133,7 +135,7 @@ public class Controller {
   r=Rectangle.Intersect(new Rectangle(0,0,f.W,f.H),r);
   if(r.Width<16||r.Height<20||r.Width>f.W*.58||r.Height>f.H*.92)throw new Exception("Kotak terlalu kecil atau besar. Pilih kepala dan dada satu orang saja.");
   var a=new Template();a.Read(f,r,1);if(a.Std<8.5)throw new Exception("Kotaknya terlalu polos. Sertakan kepala dan detail baju.");
-  anchor=a;adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lost=0;ambiguityHold=false;abruptHold=false;priorQuality=priorColor=1;weakSpan=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;recover=holdMiss=stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;Emit=true;
+  anchor=a;adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;widthDir=0;Box=r;lost=0;ambiguityHold=false;abruptHold=false;priorQuality=priorColor=1;weakSpan=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;recover=holdMiss=stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;Emit=true;
  }
  public void Pause(){State="PAUSED";StopMotion();Info="Gerakan otomatis mati.";Emit=false;}
  public void Wide(){View=Goal=Window.Wide;panVX=panVY=zoomV=0;Box=Rectangle.Empty;State="PAUSED";Info="Frame lebar. Pilih orang untuk mulai lagi.";Emit=true;}
@@ -184,14 +186,20 @@ public class Controller {
         int rw=Math.Max(12,(int)Math.Round(front*factor));
         if(rw<Box.Width*.70 || rw>Box.Width*1.24)continue;
         int x0=(int)Math.Round(px-rw*.5),y0=(int)Math.Round(py-rh*.5);
-        for(int yy=-2;yy<=2;yy+=2)for(int xx=-margin;xx<=margin;xx+=2) {
+        Match fb=new Match{Rank=-2};
+        for(int yy=-2;yy<=2;yy+=2)for(int xx=-margin;xx<=margin;xx+=1) {
             var rect=new Rectangle(x0+xx,y0+yy,rw,rh);
             if(!In(rect))continue;
             var m=Eval(f,rect,px,py,margin);
             if(m.Valid) {
-                m.Rank-=.08*Math.Abs(Math.Log(rect.Width/(double)Box.Width))+.020*PredictionError(rect,dt);
-                if(m.Rank>local.Rank)local=m;
+                m.Rank-=(rect.Width<Box.Width?0:.08*Math.Abs(Math.Log(rect.Width/(double)Box.Width)))+.010*PredictionError(rect,dt);
+                if(m.Rank>fb.Rank)fb=m;
             }
+        }
+        if(fb.Valid) {
+            var pm=Parts(f,fb.R);
+            if(fb.R.Width<=Box.Width)fb.Rank+=.04*(pm.Middle+pm.Lower-1.50);
+            if(fb.Rank>local.Rank)local=fb;
         }
     }
     if(!local.Valid)return none;
@@ -201,7 +209,9 @@ public class Controller {
         if(!In(rect))continue;
         var m=Eval(f,rect,px,py,margin);
         if(m.Valid) {
-                m.Rank-=.08*Math.Abs(Math.Log(rect.Width/(double)Box.Width))+.020*PredictionError(rect,dt);
+                var pm=Parts(f,rect);
+                m.Rank-=(rect.Width<Box.Width?0:.08*Math.Abs(Math.Log(rect.Width/(double)Box.Width)))+.010*PredictionError(rect,dt);
+                if(rect.Width<=Box.Width)m.Rank+=.06*(pm.Middle+pm.Lower-1.50);
                 if(m.Rank>local.Rank)local=m;
             }
     }
@@ -209,10 +219,11 @@ public class Controller {
     var parts=Parts(f,local.R);
     bool alongPath=FollowsPath(local,dt);
     bool core=alongPath && parts.Head>.55 && parts.TopTwo>.70 && local.C>.78 && CoreVisible(f,local.R);
-    bool profile=core || alongPath && Box.Width<front*.82 && Math.Abs(local.R.Width-Box.Width)<=3 &&
-        parts.Head>.60 && parts.TopTwo>.72 && parts.ColorHead>.74 && Math.Min(parts.ColorMiddle,parts.ColorLower)>.70 && parts.ColorMiddle+parts.ColorLower>1.48 && local.C>.76;
+    bool widthOk=widthDir>0?local.R.Width>=Box.Width:widthDir<0?local.R.Width<=Box.Width:true;
+    bool profile=core || alongPath && widthOk && local.R.Width<front*.90 && Math.Abs(local.R.Width-Box.Width)<=8 &&
+        parts.Head>.45 && parts.TopTwo>.60 && parts.ColorHead>.70 && Math.Min(parts.ColorMiddle,parts.ColorLower)>.68 && parts.ColorMiddle+parts.ColorLower>1.44 && local.C>.76;
     bool steady=alongPath && parts.Reliable && parts.TopTwo>=.86 && local.C>.78;
-    if(local.Quality<(core?.67:profile?.70:steady?.74:.81) || local.A<(core?.66:profile?.69:steady?.73:.80))return none;
+    if(local.Quality<(core?.66:profile?TurnMin:steady?.74:.81) || local.A<(core?.65:profile?TurnAMin:steady?.73:.80))return none;
     bool headAndShirt=alongPath && parts.Head>.84 && parts.ColorHead>.78 &&
                        Math.Max(parts.ColorMiddle,parts.ColorLower)>.75 && parts.TopTwo>.79;
     if(!profile && !headAndShirt && (!parts.Reliable || parts.TopTwo<.82 || parts.Head<.68))return none;
@@ -241,7 +252,7 @@ public class Controller {
   if(ambiguous || distant || best.Quality<.925 || alt.Quality>best.Quality-.08 || Box.Width*origH<Box.Height*origW*.91) {
     var candidate=FollowTurn(f,dt,best,alt);
     consistentWalk=candidate.Valid && (FollowsPath(candidate,dt) || (candidate.Quality>.86 && candidate.C>.90 && PredictionError(candidate.R,dt)<=Math.Max(6,Box.Width*.21)));
-    if(candidate.Valid && (ambiguous || distant || candidate.Quality>best.Quality+.012 || consistentWalk && (candidate.Quality>=best.Quality-.025 || PredictionError(best.R,dt)>Box.Width*.22))) {
+    if(candidate.Valid && (ambiguous || distant || candidate.Quality>best.Quality+.012 || consistentWalk && (candidate.Quality>=best.Quality-.08 || PredictionError(best.R,dt)>Box.Width*.22))) {
         best=candidate;localMatch=true;ambiguous=false;
         Score=best.Quality;AnchorColor=best.C;
     }
@@ -256,7 +267,7 @@ public class Controller {
   double threshold=Sensitivity==0?.76:Sensitivity==2?.64:.67;
   bool continuing=State=="TRACKING"||State=="DEGRADED";
   bool abrupt=!(localMatch && consistentWalk) && State=="TRACKING"&&everStrong>=6&&priorQuality>.91&&best.Valid&&best.Quality<priorQuality-.105&&best.C<priorColor-.037;
-  bool good=best.Valid&&best.Quality>=threshold&&best.A>=threshold-.06&&best.C>=.56&&!ambiguous;bool reconfirm=State=="DEGRADED"&&good&&(best.C<priorColor-.075||best.A<priorQuality-.095);if(reconfirm)good=false;
+  bool good=best.Valid&&(localMatch?best.Quality>=TurnMin&&best.A>=TurnAMin:best.Quality>=threshold&&best.A>=threshold-.06)&&best.C>=.56&&!ambiguous;bool reconfirm=State=="DEGRADED"&&good&&(best.C<priorColor-.075||best.A<priorQuality-.095);if(reconfirm)good=false;
   bool weak=false;PartMatch part=new PartMatch();
   // Low whole-box confidence alone is not enough to take control. Two immutable local anchors, motion and uniqueness must agree.
   if(!ambiguous&&(!good||abrupt)&&(continuing||State=="HOLD")&&everStrong>=3&&!ambiguityHold&&!abruptHold&&weakSpan<Clamp(HoldSeconds+.65,1.4,3.0)){
@@ -279,7 +290,7 @@ public class Controller {
   double dx=(best.R.X+best.R.Width*.5)-(Box.X+Box.Width*.5),dy=(best.R.Y+best.R.Height*.5)-(Box.Y+Box.Height*.5);
   if(weak){vx=.82*vx+.18*Clamp(dx/dt,-170,170);vy=.82*vy+.18*Clamp(dy/dt,-120,120);weakSpan+=Math.Max(.005,seconds);lastWeakMask=part.Mask;lastWeakTop=part.TopTwo;strongRun=0;stable=0;State="DEGRADED";}
   else{vx=.60*vx+.40*Clamp(dx/dt,-240,240);vy=.60*vy+.40*Clamp(dy/dt,-170,170);priorQuality=.82*priorQuality+.18*best.Quality;priorColor=.82*priorColor+.18*best.C;stable++;strongRun++;everStrong=Math.Min(100,everStrong+1);if(strongRun>=2){weakSpan=0;lastWeakMask=0;lastWeakTop=0;}State="TRACKING";}
-  Box=best.R;lost=0;ambiguityHold=false;abruptHold=false;recover=holdMiss=0;
+  widthDir=Math.Sign(best.R.Width-Box.Width);Box=best.R;lost=0;ambiguityHold=false;abruptHold=false;recover=holdMiss=0;
   // Never learn from degraded or uncertain observations.
   if(!weak&&!localMatch&&stable>=4&&best.A>.84&&best.Quality>.88&&best.C>.80&&(!alt.Valid||best.Quality-alt.Quality>.045)){adapt.Read(f,Box,.06);}
   double z=Clamp(Zoom,1.1,2.0),m=.5/z,tx=Clamp((Box.X+.5*Box.Width)/w,m,1-m),ty=Clamp((Box.Y+.5*Box.Height)/h+.105/z,m,1-m);

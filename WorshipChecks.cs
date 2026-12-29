@@ -63,8 +63,7 @@ class WorshipChecks {
                     Console.WriteLine("{0} gt={1}/{2} box={3}/{4} dx={5} {6} score={7:F2} alt={8:F2} col={9:F2}",i,center,width,tr.Box.X,tr.Box.Width,dx,tr.State,tr.Score,tr.AlternateScore,tr.AnchorColor);
             }
         }
-        if(speed!=5){Check(wrong==0,name+" speed="+speed+" tracked="+on+"/46 wrong="+wrong+" end="+tr.State);return;}
-        Check(on>=43&&wrong==0&&tr.State=="TRACKING",name+" tracked "+on+"/46 wrong="+wrong+" end="+tr.State);
+        Check(on>=43&&wrong==0&&tr.State=="TRACKING",name+(speed!=5?" speed="+speed:"")+" tracked "+on+"/46 wrong="+wrong+" end="+tr.State);
         if(!crowd&&!turn)Check(lag>=12&&error/lag<7.5,name+" mean pan lag="+(error/Math.Max(1,lag)).ToString("F2")+" px");
     }
     static void Safety() {
