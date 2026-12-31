@@ -52,10 +52,10 @@ class SwitchChecks {
             f.TopMost=true;
             f.Show();f.Activate();Wait(250);
             Console.WriteLine("Size "+f.Size);
-            var nav=new Button[]{(Button)Get(f,"sideSettings"),(Button)Get(f,"sideHome"),(Button)Get(f,"sideObs")};
+            var nav=new Button[]{(Button)Get(f,"settings"),(Button)Get(f,"obs"),(Button)Get(f,"obs")};
             var preview=Get(f,"preview");
             foreach(var button in nav){button.PerformClick();Wait(75);}
-            foreach(string id in new[]{"title","footer","close","credit","lock","pause","wide"})
+            foreach(string id in new[]{"title","subtitle","close","tierBasic","tierAdvanced","tierExpert","lock","pause","wide"})
                 Get(f,id).Paint+=(s,e)=>unchangedPaints++;
             preview.Paint+=(s,e)=>frames++;
             var watch=Stopwatch.StartNew();
@@ -70,7 +70,7 @@ class SwitchChecks {
                     nav[i%3].PerformClick();
                     f.Update();Application.DoEvents();
                     times[i]=watch.Elapsed.TotalMilliseconds;
-                    if(Get(f,"network").Visible!=(i%3==2) || Get(f,"options").Visible!=(i%3==0) || !preview.Visible)bad++;
+                    if(Get(f,"network").Visible!=(i%3==1) || Get(f,"options").Visible!=(i%3==0) || !preview.Visible)bad++;
                     Wait(35);
                 }
             }finally{running=false;thread.Join(2000);}

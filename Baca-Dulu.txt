@@ -1,25 +1,29 @@
-=== AB Track 0.8.4
+=== AB Track 0.8.5
 Pilih WL saat belum berhimpitan. Tarik kotak rapat mencakup kepala dan dada, lalu Kunci pilihan.
 Saat HOLD atau LOST, aplikasi mencari pola awal di seluruh gambar. Butuh dua gambar berurutan yang cocok. Orang yang sama dikunci ulang otomatis walau muncul dari sisi lain. Kalau muncul pesan dua target mirip, pilih ulang manual.
 Bingkai turun sekitar 5% tinggi tayangan jika masih ada ruang. Zoom 1,3x memberi ruang tambahan.
-Pertahankan ukuran subjek: ukuran kepala+dada saat Kunci jadi acuan. Subjek menjauh (mengecil) membuat zoom in bertahap; mendekat (membesar) membuat zoom out bertahap. Jitter kecil ditahan deadzone, kecepatan dibatasi, zoom 1,10x-2,00x, bingkai selalu di dalam frame. Saat tracking lemah, HOLD, LOST, atau ambigu, ukuran tidak dikejar. Tahan, Lebar, Transform awal, dan Zoom operator selalu menang. Matikan toggle di Setelan untuk zoom tetap seperti 0.8.3.
-Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 dulu. Pilihan ini ada di Setelan > Lanjutan.
+Pertahankan ukuran subjek: ukuran kepala+dada saat Kunci jadi acuan. Subjek menjauh (mengecil) membuat zoom in bertahap; mendekat (membesar) membuat zoom out bertahap. Jitter kecil ditahan deadzone, kecepatan dibatasi, zoom 1,10x-2,00x, bingkai selalu di dalam frame. Saat tracking lemah, HOLD, LOST, atau ambigu, ukuran tidak dikejar. Tahan, Lebar, Transform awal, dan Zoom operator selalu menang. Batas autozoom 1,50x / 1,75x / 2,00x ada di mode Lanjutan.
+Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 dulu. Pilihan ini ada di Setelan.
 Uji di gladi. Hasil pelacakan bergantung pada cahaya, jarak, dan kemiripan pakaian.
 Dibuat oleh Joel Hukubun
 
-TRACKING KAMERA 0.8.4
-- Layar utama operator hanya memuat Preview, status, Kunci pilihan, Tahan (Spasi), Lebar, dan Zoom. Panel Setelan/OBS terbuka lewat tombol di atas atau sidebar.
-- Klik Tracking untuk kembali ke layar utama. Klik OBS atau Koneksi OBS untuk membuka Koneksi WebSocket. Klik roda gigi atau Setting untuk membuka Setelan. Tentang memuat informasi aplikasi dan pintasan.
-- Tarik bagian atas untuk memindahkan jendela. Tarik tepi untuk mengubah ukuran. Klik dua kali judul untuk memperbesar atau mengembalikan ukuran.
+TRACKING KAMERA 0.8.5
+- Header tetap berisi logo dan nama AB Track / Studio Kamera, selector mode Dasar / Lanjutan / Ahli, pil status koneksi (Demo offline atau OBS Terhubung), tombol roda gigi (Setelan), serta tombol minimize, maximize, dan tutup.
+- Mode hanya mengubah tampilan kontrol. Berpindah mode tidak mengubah target, framing, zoom, setelan, atau koneksi OBS.
+- Dasar: preview 16:9 besar dengan pil status di kiri atas. Dock berisi Kunci pilihan, Tahan, Lebar, Zoom, dan toggle Pertahankan ukuran subjek.
+- Lanjutan: preview dan dock ringkas di kiri, baris status di bawah preview, inspector Tuning Kamera di kanan. Isinya Kepekaan, Frame / gerak, Batas autozoom 1,50x / 1,75x / 2,00x, toggle Pertahankan ukuran subjek, dan info perilaku scene.
+- Ahli: inspector Diagnostik dengan badge status langsung, baris Cocok, Alternatif, State, Bagian, Box, View, Goal, kotak Log diagnostik read-only, tombol Transform awal, dan baris Rincian lanjutan yang dapat dibuka untuk Detail tracking dan toggle Pertahankan ukuran subjek.
+- Tombol roda gigi membuka drawer Setelan: Tahan (dtk) dengan slider dan angka, Detail tracking, toggle Mulai otomatis, toggle Pembaruan otomatis, Cek pembaruan, status pembaruan, dan Tentang.
+- Pil status koneksi membuka drawer Koneksi OBS: Port lokal, Password WebSocket, Sumber OBS, Demo, Putus, dan Hubungkan.
+- Di layar sempit (minimum 500 x 580), header menjadi ringkas, dock menjadi dua baris, dan inspector menyesuaikan. Tidak ada teks yang sengaja dipotong atau ditumpuk.
+- Klik atau Tab ke tombol mode, lalu panah kiri/kanan untuk berpindah mode. Spasi atau Enter mengaktifkan tombol yang sedang fokus. Esc menahan frame; Spasi saat fokus di luar tombol juga menahan frame. Tahan juga bisa diklik langsung.
+- Tahan berhenti di posisi sekarang. Lebar kembali ke frame penuh. Transform awal memulihkan posisi saat aplikasi terhubung dan tersedia di mode Ahli.
+- Tidak ada ikon tray, minimize-to-tray, atau hotkey tray. Tombol minimize hanya meminimalkan ke taskbar Windows seperti biasa.
+- Tarik bagian atas header untuk memindahkan jendela. Klik dua kali header untuk memperbesar atau mengembalikan ukuran.
 - Panggung ungu hanya tampil di Demo. Kamera OBS memakai gambar aslinya.
-- Koneksi WebSocket langsung terbuka saat aplikasi dimulai. Klik Koneksi OBS untuk membuka atau menutup panel. Tutup panel untuk memperbesar Preview.
-- OBS Terdeteksi berarti proses OBS Studio terlihat di Windows. Ini belum memastikan kamera terhubung atau siaran dimulai. AB Track menunggu klik Hubungkan sebelum menghubungi WebSocket.
-- Untuk latihan tanpa OBS, tarik kotak di kepala dan dada figur hijau. Klik Kunci pilihan. Tahan berhenti di posisi terakhir. Lebar kembali penuh.
-- DEMO OFFLINE dan OBS LOKAL menunjukkan asal gambar. Status di sebelahnya menunjukkan kondisi tracking. TRACKING di demo hanya mengikuti simulasi.
+- OBS Terhubung berarti WebSocket lokal sudah tersambung dan sumber kamera ditemukan. Demo offline berarti aplikasi memakai simulasi sintetis tanpa OBS.
 - Garis putih putus-putus menandai bingkai tayang saat diperbesar. Bagian yang diredupkan dan tanda sudut target hanya muncul di Preview.
-- Panel Koneksi OBS berisi Port lokal, Password WebSocket, dan Sumber OBS. Detail tracking dipindah ke Setelan > Lanjutan. Setelah terhubung, klik Koneksi OBS untuk membuka panel ini lagi.
-- Setelan sederhana berisi slider Tahan (dtk) 0,75-10 detik atau ketik angka di sampingnya (bawaan 2,40 detik), toggle Pertahankan ukuran subjek, toggle Mulai otomatis, toggle Pembaruan otomatis, tombol Cek pembaruan, dan tombol Lanjutan.
-- Tombol Lanjutan membuka Kepekaan, Gerak, Detail tracking, dan Transform awal. Tombol Kembali menutupnya.
+- Di mode Dasar, status ringkas tampil sebagai pil di Preview. Di mode Lanjutan dan Ahli, baris status tampil di bawah Preview dan peringatan penting (HOLD, LOST, pilih ulang) tetap terlihat.
 - Mulai otomatis (opt-in): menulis satu entri per pengguna Windows di HKCU Run tanpa admin. Saat login aplikasi hanya dibuka; tidak otomatis menyambung OBS atau mengambil kendali kamera. Matikan toggle untuk menghapus entri.
 - Pembaruan otomatis (opt-in, bawaan mati): memeriksa rilis stabil resmi GitHub joelhkbn/AB-Track. Tombol Cek pembaruan selalu bisa dipakai manual walau cek otomatis mati. Status menampilkan versi terpasang/tersedia dan kondisi terbaru, tersedia, atau offline-gagal. Cek tidak mengubah framing dan tidak menutup aplikasi.
 - Unduh pembaruan memverifikasi ukuran dan SHA-256 digest aset resmi; tolak jika tidak cocok. Isi ZIP diperiksa ketat (nama berkas resmi, tanpa path traversal/symlink/folder berlebih, versi EXE cocok, cmd tanpa perintah jaringan). Batal menghentikan unduhan dan membersihkan berkas sementara.
@@ -35,35 +39,34 @@ Saat tidak live, klik Tahan di versi lama, lalu tutup aplikasi lamanya.
 Biarkan scene dan sumber kamera yang sudah berfungsi seperti semula.
 Khususnya, JANGAN ganti nama "CunTrack - Frame": ini nama scene di OBS,
 bukan nama program. Tidak perlu menambah kamera atau menyusun ulang PiP.
-Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.4.exe atau Mulai-AB-Track.cmd.
-Mulanya DEMO OFFLINE di layar utama. Jangan buka dua versi untuk mengontrol kamera bersamaan.
+Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.5.exe atau Mulai-AB-Track.cmd.
+Mulanya Demo offline di layar utama. Jangan buka dua versi untuk mengontrol kamera bersamaan.
 
 APA YANG DIBUAT LEBIH MULUS?
 Bayangkan pembicara berjalan ke kanan. Pelacak membaca posisi pembicara
 dari gambar kamera; AB Track menggeser bidang potong menuju posisi itu
 secara bertahap di antara pembacaan. Laju pembacaan kamera, laju geser crop,
 dan FPS video yang ditayangkan OBS adalah tiga hal yang berbeda.
-Di Setelan > Lanjutan > Gerak pilih 30 Hz (bawaan), 24 Hz atau 15 Hz. Angka itu target
-jumlah pembaruan gerak per detik, bukan FPS kamera. Kalau PC sibuk,
-coba 24 atau 15 Hz. Analisis tetap membaca paling banyak sekitar
-8 gambar/detik. Saat framing sudah pas, tidak perlu terus menggeser.
-Tidak perlu mengganti FPS siaran. Pan digital tidak menambah frame asli,
-memutar kamera fisik atau mengembalikan detail yang hilang karena zoom.
-Jika kamera aslinya patah-patah atau komputer sibuk mengolah siaran,
-gerakan pada hasil siaran masih bisa tersendat.
+Di mode Lanjutan > Frame / gerak pilih 30 Hz (bawaan), 24 Hz, atau 15 Hz.
+Angka itu target jumlah pembaruan gerak per detik, bukan FPS kamera. Kalau PC sibuk,
+coba 24 atau 15 Hz. Analisis tetap membaca paling banyak sekitar 8 gambar/detik.
+Saat framing sudah pas, tidak perlu terus menggeser. Tidak perlu mengganti FPS siaran.
+Pan digital tidak menambah frame asli, memutar kamera fisik, atau mengembalikan detail
+yang hilang karena zoom. Jika kamera aslinya patah-patah atau komputer sibuk mengolah
+siaran, gerakan pada hasil siaran masih bisa tersendat.
 
 MULAI SAAT GLADI
 1. Siapkan Wide Manual yang memakai kamera langsung, untuk cadangan. Coba
    pertama kali di salinan scene collection saat tidak streaming/rekaman.
 2. OBS > Tools > WebSocket Server Settings: aktifkan server dan biarkan
    autentikasi aktif. AB Track menyambung lokal (127.0.0.1). Di AB Track,
-   klik Koneksi OBS, isi port dan password WebSocket, bukan stream key. Klik Hubungkan.
+   klik pil status koneksi, isi port dan password WebSocket, bukan stream key. Klik Hubungkan.
    Jangan buka port router dan jangan kirim password ke siapa pun.
 3. Pilih kamera asli pembicara jika diminta, bukan layar ayat. Setelah gambar
    terlihat, tarik kotak cukup rapat mengelilingi kepala dan dada, lalu klik
    Kunci pilihan. Tampilnya preview saja belum mengaktifkan gerakan.
 4. Coba berjalan ke kiri dan kanan, menjauh dan mendekat. Pindah manual antara Kamera dan Firman.
-   AB Track boleh diminimalkan; jangan ditutup. Selama kamera mentah tetap
+   AB Track boleh diminimalkan ke taskbar; jangan ditutup. Selama kamera mentah tetap
    aktif dan tersambung, pelacakan tidak bergantung pada scene yang tampil.
 
 BARU MENYIAPKAN OBS?
@@ -85,8 +88,9 @@ KALAU TARGET LEPAS ATAU KAMU MAU AMBIL ALIH
 - Angka Cocok bukan persentase kepastian identitas. Seimbang 55+ adalah
   pilihan awal; coba Toleran 50+ jika skor sering di 50-an. Tetap butuh
   kecocokan beberapa bagian tubuh, bukan cuma melewati angka itu.
-- Tahan berhenti di posisi sekarang. Spasi/Esc adalah pintasan saat jendela
-  AB Track aktif, bukan hotkey global OBS. Lebar kembali ke frame penuh.
+- Tahan berhenti di posisi sekarang. Esc adalah pintasan saat jendela
+  AB Track aktif, bukan hotkey global OBS. Spasi juga menahan saat fokus di luar tombol.
+  Lebar kembali ke frame penuh.
   Transform awal memulihkan posisi saat aplikasi terhubung.
 - Jangan mengatur transform di OBS sambil tracking; klik Tahan lebih dulu.
   Jika operator mengubah ukuran/transform atau kamera, aplikasi bisa
@@ -103,3 +107,11 @@ Pastikan WebSocket terhubung, nama scene tepat, kamera langsung terlihat
 dan ikon matanya aktif. Jika kamera mati saat scene diganti, cek agar
 sumbernya tetap aktif. Jika preview ada tetapi tidak bisa dikunci,
 cek rasio kamera dan kanvas. Tidak perlu memberikan akses internet.
+
+RINGKASAN PINTASAN
+- Tab: berpindah kontrol yang terlihat.
+- Panah kiri/kanan pada tombol mode: ganti Dasar / Lanjutan / Ahli.
+- Spasi / Enter pada tombol yang fokus: aktifkan tombol itu.
+- Esc: Tahan (Pause) saat jendela aktif.
+- Spasi di luar tombol/input: Tahan (Pause).
+- Klik dua kali header: maximize / pulihkan.

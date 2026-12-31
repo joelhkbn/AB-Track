@@ -31,7 +31,7 @@ class DemoChecks {
         try {
             using(var f=new AppForm()) {
                 f.Show(); Application.DoEvents();
-                Check(f.Width<=520 && f.Height<=600, "Jendela awal muat di 520 x 600. Aktual " + f.Size);
+                Check(f.Width==900 && f.Height==650 && f.MinimumSize.Width==500 && f.MinimumSize.Height==580, "Jendela awal 900 x 650 dan minimum 500 x 580. Aktual " + f.Size);
                 var p=(Preview)Find(f,"preview");
                 var start=(Button)Find(f,"lock");
                 var state=Find(f,"tracking");
@@ -49,7 +49,7 @@ class DemoChecks {
                 Drag(p,"Down",125,67); Drag(p,"Move",150,106); Drag(p,"Up",150,106);
                 Check(start.Enabled, "Kunci pilihan aktif setelah tarik kotak");
                 start.PerformClick();
-                Check(state.Text.Contains("TRACKING") && Find(f,"connection").Text.Contains("DEMO"),"Tracking dan demo tampil terpisah");
+                Check(state.Text.Contains("TRACKING") && ((StudioButton)Find(f,"obs")).PillTitle.Contains("Demo"),"Tracking dan demo tampil terpisah");
                 ((Button)Find(f,"pause")).PerformClick();
                 Check(state.Text.Contains("PAUSED"),"Tahan menghentikan gerak");
                 ((Button)Find(f,"wide")).PerformClick();

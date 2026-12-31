@@ -1,23 +1,35 @@
-# AB Track 0.8.4
+# AB Track 0.8.5
 
 Kalau WL jalan dari ujung ke ujung panggung, kamu bisa pilih orangnya sekali dan biarkan AB Track menggeser bingkai di OBS. Kamu tetap pegang kendali atas pergantian scene.
 
-| Layar utama operator (Demo offline) | Setelan sederhana 520 × 600 | Setelan > Lanjutan |
+| Mode Dasar 900 × 650 | Mode Lanjutan 900 × 650 | Mode Ahli 900 × 650 |
 | --- | --- | --- |
-| ![Figur hijau di belakang mimbar dan batas bingkai tayang](docs/demo.png) | ![Tahan, Pertahankan ukuran subjek, mulai otomatis, pembaruan otomatis, Cek pembaruan](docs/setelan.png) | ![Kepekaan, Gerak, Detail tracking, Transform awal](docs/lanjutan.png) |
+| ![Preview 16:9, pil status, dock Kunci pilihan, Tahan, Lebar, Zoom, Pertahankan ukuran subjek](docs/dasar.png) | ![Inspector Tuning Kamera: Kepekaan, Frame / gerak, Batas autozoom, toggle ukuran subjek, perilaku scene](docs/lanjutan.png) | ![Inspector Diagnostik: status langsung, baris nilai, log read-only, Transform awal, Rincian lanjutan](docs/ahli.png) |
 
 ## Coba dulu tanpa OBS
 
-1. Ekstrak paket portabel dan buka **AB-Track-0.8.4.exe**. Aplikasi langsung masuk **Demo offline** di layar utama operator.
+1. Ekstrak paket portabel dan buka **AB-Track-0.8.5.exe**. Aplikasi langsung masuk **Demo offline** di layar utama operator.
 2. Tunggu figur hijau agak jauh dari figur ungu. Tarik kotak rapat dari kepala sampai dada, termasuk selempangnya. Klik **Kunci pilihan**.
 3. Perhatikan garis putih putus-putus. Itu batas gambar yang akan tayang. Geser **Zoom** kalau badan terlalu banyak terpotong. Coba 1,30× kalau mau mimbar ikut masuk.
-4. Biarkan figur hijau lewat di belakang mimbar. Saat dia hilang, lihat status di atas Preview. Ketika dia kembali, angka **1/2** berarti aplikasi sudah melihat satu kandidat dan menunggu satu gambar lagi sebelum mengikuti.
+4. Biarkan figur hijau lewat di belakang mimbar. Saat dia hilang, lihat pil status di Preview (Dasar) atau baris status di bawah Preview (Lanjutan/Ahli). Ketika dia kembali, angka **1/2** berarti aplikasi sudah melihat satu kandidat dan menunggu satu gambar lagi sebelum mengikuti.
 
 **Mau ambil alih?** Klik **Tahan** atau tekan **Spasi** saat AB Track aktif. **Lebar** mengembalikan gambar penuh. Untuk mulai lagi, pilih orangnya lalu klik **Kunci pilihan**.
 
+## Tiga mode tampilan
+
+Header tetap menampilkan merek **AB Track / Studio Kamera**, selector **Dasar / Lanjutan / Ahli**, pil status koneksi (**Demo offline** atau **OBS Terhubung**), tombol setelan (roda gigi), serta kontrol jendela. Semua kontrol native WinForms, bukan gambar.
+
+- **Dasar** — preview 16:9 besar dengan pil status, lalu dock **Kunci pilihan**, **Tahan**, **Lebar**, **Zoom**, dan toggle **Pertahankan ukuran subjek**.
+- **Lanjutan** — preview dan dock ringkas di kiri, baris status di bawahnya, inspector **Tuning Kamera** di kanan: **Kepekaan**, **Frame / gerak**, **Batas autozoom** (1,50× / 1,75× / 2,00×), toggle **Pertahankan ukuran subjek**, dan info perilaku scene.
+- **Ahli** — inspector **Diagnostik** dengan badge status langsung, baris **Cocok / Alternatif / State / Bagian / Box / View / Goal**, kotak **Log diagnostik** read-only, tombol **Transform awal**, dan **Rincian lanjutan** yang dapat dibuka untuk **Detail tracking** dan toggle ukuran subjek.
+
+Di layar sempit (minimum 500 × 580) header menjadi ringkas, dock menjadi dua baris, dan inspector menyesuaikan tanpa teks terpotong atau tumpang tindih. Mode hanya mengubah tampilan; target, framing, zoom, setelan, dan koneksi OBS tidak berubah saat berpindah mode. Tombol mode bisa dipilih dengan klik, Tab, panah kiri/kanan saat fokus di selector, lalu Spasi/Enter.
+
+Tombol roda gigi membuka drawer **Setelan** (Tahan, Detail tracking, Mulai otomatis, Pembaruan otomatis, Cek pembaruan, Tentang). Pil status koneksi membuka drawer **Koneksi OBS**. Tidak ada ikon tray, minimize-to-tray, atau hotkey tray; tombol minimize hanya meminimalkan ke taskbar seperti biasa.
+
 ## Pertahankan ukuran subjek
 
-Di **Setelan**, toggle **Pertahankan ukuran subjek** aktif secara bawaan. Ukuran kepala dan dada saat **Kunci pilihan** menjadi acuan:
+Toggle **Pertahankan ukuran subjek** tersedia di dock **Dasar**, panel **Lanjutan**, dan **Rincian lanjutan** di **Ahli**, aktif secara bawaan. Ukuran kepala dan dada saat **Kunci pilihan** menjadi acuan:
 
 - Subjek menjauh (tampak mengecil) → zoom in bertahap.
 - Subjek mendekat (tampak membesar) → zoom out bertahap.
@@ -25,6 +37,7 @@ Di **Setelan**, toggle **Pertahankan ukuran subjek** aktif secara bawaan. Ukuran
 - Saat tracking lemah, target tertutup/HOLD, hilang/LOST, atau ada dua orang mirip, ukuran tidak dikejar. LOST tetap memakai perilaku lebar v0.8.3.
 - **Tahan**, **Lebar**, **Transform awal**, perubahan **Zoom** operator, dan transform OBS manual selalu menang.
 - Satu hasil bingkai dipakai untuk Kamera Penuh dan PiP karena keduanya memakai scene/sumber yang sama; AB Track tidak menyentuh scene lain.
+- Batas autozoom dapat dipilih **1,50×**, **1,75×**, atau **2,00×** di panel **Lanjutan**.
 
 Matikan toggle untuk memakai zoom tetap seperti v0.8.3. Pilihan toggle disimpan di `%APPDATA%\AB-Track\settings.json`.
 
@@ -53,7 +66,7 @@ Alur pembaruan tidak memblokir UI dan tidak mengubah framing saat tracking:
 | Target hilang · LOST | Bingkai kembali lebar. Pelacak tetap bisa menemukan WL di sisi lain panggung. |
 | Dua target mirip | Kunci ulang otomatis diblokir. Tunggu sampai WL terlihat jelas, lalu pilih ulang secara manual. |
 
-**Setelan** berisi kontrol utama **Tahan (dtk)** (0,75–10 detik, bawaan 2,40) dan toggle **Pertahankan ukuran subjek**, **Mulai otomatis**, **Pembaruan otomatis**, serta **Cek pembaruan**. Kontrol lanjutan disembunyikan di **Setelan > Lanjutan**: **Kepekaan**, **Gerak**, **Detail tracking**, dan **Transform awal**. Layar utama hanya memuat Preview, status, **Kunci pilihan**, **Tahan (Spasi)**, **Lebar**, dan **Zoom**.
+Drawer **Setelan** berisi **Tahan (dtk)** (0,75–10 detik, bawaan 2,40), **Detail tracking**, toggle **Mulai otomatis**, **Pembaruan otomatis**, **Cek pembaruan**, status pembaruan, dan **Tentang**. **Kepekaan**, **Frame / gerak**, dan **Batas autozoom** ada di mode **Lanjutan**; **Log diagnostik**, **Transform awal**, dan **Rincian lanjutan** ada di mode **Ahli**.
 
 AB Track mencocokkan warna, bentuk, dan pola pakaian. Dua orang yang tampak identik bisa tertukar, terutama kalau cuma satu yang terlihat. Pantau Preview dan siapkan scene **Wide Manual**. Kalau ragu, tekan **Tahan**.
 
@@ -61,7 +74,7 @@ AB Track mencocokkan warna, bentuk, dan pola pakaian. Dua orang yang tampak iden
 
 - Pakai satu aplikasi pengontrol kamera saja. Pertahankan nama scene `CunTrack - Frame` dan sumber kamera yang sudah berfungsi.
 - Aktifkan WebSocket lokal di OBS. Klik **Koneksi OBS**, masukkan port dan password WebSocket, lalu klik **Hubungkan**. Pilih kamera asli kalau diminta. **OBS Terdeteksi** hanya menandakan OBS sedang berjalan.
-- Mulai dengan **320 standar** untuk Preview sampai 960 piksel. Coba **480 detail** untuk Preview sampai 1280 piksel kalau komputer kuat. Resolusi siaran OBS tetap. Pilihan ini ada di **Setelan > Lanjutan**.
+- Mulai dengan **320 standar** untuk Preview sampai 960 piksel. Coba **480 detail** untuk Preview sampai 1280 piksel kalau komputer kuat. Resolusi siaran OBS tetap. Pilihan ini ada di **Setelan**.
 - Minta WL menoleh, jalan melewati singer, lalu keluar dan masuk dari sisi lain. Cek siapa yang diikuti dan coba ambil alih sebelum siaran.
 
 Panduan lengkap ada di [Baca-Dulu.txt](Baca-Dulu.txt). Lihat juga [istilah proyek](ubiquitous_language.md).
@@ -75,11 +88,11 @@ Build.cmd
 Build.cmd test
 ```
 
-Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak di terminal, biasanya `bin` atau `D:\Codex\Build\OBS-CunTrack\0.8.4\Release\AnyCPU`. Paket portabel berisi EXE, `Mulai-AB-Track.cmd` dan `Baca-Dulu.txt`.
+Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak di terminal, biasanya `bin` atau `D:\Codex\Build\OBS-CunTrack\0.8.5\Release\AnyCPU`. Paket portabel berisi EXE, `Mulai-AB-Track.cmd` dan `Baca-Dulu.txt`.
 
 Tes memakai gambar sintetis, WebSocket simulasi, server HTTP loopback, dan registry uji di bawah `HKCU\Software\AB-Track-QA` (tidak menyentuh startup asli). `RecoveryChecks` menjalankan loop Demo dari EXE pada interval simulasi 125 ms. Di tick 235 WL hilang. Di tick 250 pola awal cocok lagi. Di tick 251 aplikasi kembali mengikuti. Status sebelum konfirmasi tergantung lama kehilangan dan nilai Tahan.
 
-Suite v0.8.4: `UiChecks` 84, `DemoChecks` 10, `WorshipChecks` 79, `RecoveryChecks` 29, `UpdateChecks` 139, `SizeChecks` 29, self-test 51 — total 421 PASS, 0 FAIL; `--quality` 13 skenario sintetis wrong=0. `UpdateChecks` mencakup auto-start uji, parsing rilis/digest, unduhan SHA-256, cancel/offline, ZIP berbahaya (path traversal, entri tambahan, symlink, versi salah, perintah jaringan), pemasang sukses/rollback, transport HTTP loopback, alur UI manual/otomatis, konfirmasi, dan blokir saat tracking. `SizeChecks` mencakup menjauh/mendekat, jitter, clamp zoom/batas frame, HOLD/LOST, ambigu, override manual, dan konsistensi transform.
+Suite v0.8.5: `UiChecks` 157, `DemoChecks` 10, `WorshipChecks` 79, `RecoveryChecks` 29, `UpdateChecks` 154, `SizeChecks` 32, `TierChecks` 1458, self-test 51 — total 1970 PASS, 0 FAIL; `--quality` 13 skenario sintetis wrong=0. `TierChecks` mencakup 3 mode, persistensi/migrasi `uiTier`, keyboard, tab order, reparenting toggle ukuran, Rincian lanjutan, kontinuitas target/OBS, dan layout 500×580 sampai 1366×768. `UpdateChecks` mencakup auto-start uji, parsing rilis/digest, unduhan SHA-256, cancel/offline, ZIP berbahaya (path traversal, entri tambahan, symlink, versi salah, perintah jaringan), pemasang sukses/rollback, transport HTTP loopback, alur UI manual/otomatis, konfirmasi, dan blokir saat tracking. `SizeChecks` mencakup menjauh/mendekat, jitter, clamp zoom/batas frame, HOLD/LOST, ambigu, override manual, dan konsistensi transform.
 
 Batas pengujian: belum diuji dengan kamera OBS asli, siaran live, atau laptop pengguna nyata; auto-update diuji dengan fixture dan loopback (bukan mengunduh rilis produksi sungguhan), serta pemasangan diuji di folder sementara. Uji gladi dengan singer berseragam dan pencahayaan asli tetap perlu. Tampilan identik tunggal masih bisa tertukar. Siapkan Wide Manual.
 
@@ -104,11 +117,12 @@ Ganti `Framework64` jadi `Framework` kalau Windows-nya 32-bit.
 | `Tracking.cs` | Pencocokan, prediksi gerak, keputusan HOLD/LOST, posisi bingkai, Pertahankan ukuran subjek |
 | `Obs.cs` | WebSocket lokal, ambil gambar, validasi transform |
 | `Form.cs` | Preview, mapping koordinat, loop analisis, update gerak |
-| `Studio.cs` | UI, navigasi, Zoom, gambar panel |
+| `Studio.cs` | UI native 3 mode (Dasar/Lanjutan/Ahli), header, dock, inspector, drawer, Zoom, gambar panel |
 | `AppServices.cs` | Setelan, auto-start HKCU, cek/unduh/verifikasi ZIP, pemasang + rollback |
 | `AppUpdateUi.cs` | Alur UI Cek pembaruan, konfirmasi, auto-start/update |
 | `Tests.cs`, `QualityTests.cs` | Entry point aplikasi, tes offline, skenario sintetis |
-| `UiChecks.cs`, `DemoChecks.cs` | Kontrol, pintasan, interaksi demo |
+| `UiChecks.cs`, `DemoChecks.cs` | Kontrol, navigasi, responsif, interaksi demo |
+| `TierChecks.cs` | Tiga mode, persistensi `uiTier`, keyboard/tab, layout tanpa clipping/overlap, kontinuitas target/OBS |
 | `UpdateChecks.cs` | Auto-start, auto-update manual/otomatis, keamanan ZIP, pemasang/rollback |
 | `SizeChecks.cs` | QA terisolasi Pertahankan ukuran subjek |
 | `RecoveryChecks.cs` | Menguji EXE hasil build, slider, mimbar, dan konfirmasi dua gambar |

@@ -53,7 +53,7 @@ class ScreenChecks {
             }
             double sx=actual.Width/(double)box.Width,sy=actual.Height/(double)box.Height;
             int diff=0, total=0;
-            foreach(var id in new[]{"obs","settings","minimize","close","sideHome","sideObs","sideSettings","sideAbout","demo","disconnect","connect","lock","pause","wide","restore"}) {
+            foreach(var id in new[]{"obs","settings","minimize","maximize","close","tierBasic","tierAdvanced","tierExpert","demo","disconnect","connect","lock","pause","wide","restore"}) {
                 var c=Find(f,id);
                 if(!c.Visible)continue;
                 var r=f.RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
@@ -81,21 +81,21 @@ class ScreenChecks {
                 var area=monitor.WorkingArea;
                 Console.WriteLine("Monitor "+monitor.DeviceName);
                 f.StartPosition=FormStartPosition.Manual;
-                int left=Cursor.Position.X<area.Left+area.Width/2?area.Right-605:area.Left+6;
-                f.Location=new Point(Math.Max(area.Left,left),area.Top+Math.Max(0,(area.Height-600)/2));
+                int left=Cursor.Position.X<area.Left+area.Width/2?area.Right-925:area.Left+6;
+                f.Location=new Point(Math.Max(area.Left,left),area.Top+Math.Max(0,(area.Height-680)/2));
                 f.TopMost=true;
                 f.Show();f.Activate();
                 Check(f,"LiveStart");
                 if(Array.IndexOf(args,"start")>=0)return issues==0?0:1;
-                Click(f,"sideSettings");Check(f,"LiveSettings");
-                Click(f,"sideHome");Check(f,"LiveTracking");
-                Click(f,"sideObs");Check(f,"LiveObs");
+                Click(f,"settings");Check(f,"LiveSettings");
+                Click(f,"settings");Check(f,"LiveTracking");
+                Click(f,"obs");Check(f,"LiveObs");
                 f.Size=new Size(598,598);Check(f,"Live598");
                 f.Size=new Size(520,600);f.Refresh();Check(f,"LiveResize");
                 Click(f,"minimize");Settle(250);
                 f.WindowState=FormWindowState.Normal;f.Activate();Check(f,"LiveRestore");
                 for(int i=0;i<5;i++) {
-                    Click(f,"sideSettings");Settle(40);Click(f,"sideObs");Settle(40);
+                    Click(f,"settings");Settle(40);Click(f,"obs");Settle(40);
                 }
                 Check(f,"LiveRepeat");
                 f.Close();

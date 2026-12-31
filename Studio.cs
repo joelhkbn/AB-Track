@@ -1,95 +1,146 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace CunTrack {
 public sealed partial class AppForm {
-    static readonly Color Ink = Color.FromArgb(33, 24, 53);
-    static readonly Color Slate = Color.FromArgb(72, 69, 103);
-    static readonly Color Paper = Color.FromArgb(246, 248, 252);
-    static readonly Color Blue = Color.FromArgb(80, 37, 165);
-    readonly Panel shell = new StudioSurface();
-    readonly TrackBar holdSlider=new ZoomBar {
-        Name="holdSlider", AccessibleName="Tahan (dtk)", AutoSize=false, TickStyle=TickStyle.None,
-        Minimum=75, Maximum=1000, Value=240, SmallChange=5, LargeChange=100, BackColor=Color.White
-    };
-    readonly Panel options = new Panel();
-    readonly Panel network = new Panel();
-    readonly ToolTip tips = new ToolTip { AutoPopDelay=15000, InitialDelay=350, ReshowDelay=150 };
-    Label connection, tracking, match, footer, title, credit, zoomLabel;
-    StudioButton obs, settings;
-    Panel drawer;
-    string lastNote;
-    string currentTier="basic";
-    StudioButton keepSize, autoStart, autoUpdate, checkUpdate, updateAction, cancelUpdate;
-    Label updateStatus;
+    static readonly Color Ink=Color.FromArgb(28,26,43);
+    static readonly Color Slate=Color.FromArgb(108,104,128);
+    static readonly Color Muted=Color.FromArgb(122,118,142);
+    static readonly Color Paper=Color.FromArgb(244,244,249);
+    static readonly Color Purple=Color.FromArgb(108,75,232);
+    static readonly Color PurpleDeep=Color.FromArgb(90,57,214);
+    static readonly Color PurpleSoft=Color.FromArgb(240,236,255);
+    static readonly Color Line=Color.FromArgb(231,230,240);
+    static readonly Color Card=Color.White;
+    static readonly Color Green=Color.FromArgb(26,117,88);
+    static readonly Color GreenSoft=Color.FromArgb(233,247,241);
+    static readonly Color Amber=Color.FromArgb(151,83,2);
+    static readonly Color Danger=Color.FromArgb(186,38,56);
+    readonly Panel shell=new StudioSurface();
+    readonly Panel dockPanel=new Panel();
     readonly Panel tierPanel=new Panel();
-    StudioButton tierBasic, tierAdvanced, tierExpert;
-    ComboBox autoZoomMax=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=112};
-    Label diagLabel, diagConfig, sceneLabel, sceneInfo;
+    readonly Panel options=new Panel();
+    readonly Panel network=new Panel();
+    readonly ToolTip tips=new ToolTip { AutoPopDelay=15000, InitialDelay=350, ReshowDelay=150 };
+    readonly Timer presenceTimer=new Timer { Interval=3000 };
+    readonly Dictionary<string,Font> typefaces=new Dictionary<string,Font>();
+    readonly List<string> debugLines=new List<string>();
+    Panel drawer;
+    string currentTier="basic";
+    bool expertExpanded=false;
+    double autoZoomValue=2.0;
+    string lastNote="",lastLoggedState="";
+    Label title,subtitle;
+    StudioButton tierBasic,tierAdvanced,tierExpert,obs,settings,about,minimize,maximize,closeButton;
+    StudioButton start,pause,wide,keepSize;
+    Label zoomLabel;
+    BadgeLabel zoomText;
+    Label advTitle,advSub,advGroupTracking,advGroupAuto,advGroupScene,advFoot;
+    Label sensitivityLabel,motionLabel,autoZoomLabel,sceneTitle,sceneSub;
+    BadgeLabel sensitivityValue,motionValue;
+    StudioButton autoZoom150,autoZoom175,autoZoom200;
+    Label expTitle,expSub;
+    BadgeLabel diagLive;
+    Label diagCocokCap,diagAltCap,diagStateCap,diagBagianCap,diagBoxCap,diagViewCap,diagGoalCap;
+    Label diagCocok,diagAlt,diagState,diagBagian,diagBox,diagView,diagGoal;
+    Label logHead,logReadOnly,expDetailLabel;
     TextBox debugLog=new TextBox();
+    StudioButton restore,expertExpand;
     Font logFont;
-    readonly System.Collections.Generic.List<string> debugLines=new System.Collections.Generic.List<string>();
-    string lastLoggedState="";
+    Label optTitle,optSub,holdLabel,detailLabel,optInfo;
+    Label netTitle,netSub,portLabel,pwdLabel,sourceLabel,netNote;
+    Label tracking,sceneRow,updateStatus;
+    StudioButton autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,demo,disconnect,connect;
+    readonly TrackBar holdSlider=new ZoomBar { Name="holdSlider", AccessibleName="Tahan (dtk)", AutoSize=false, TickStyle=TickStyle.None, Minimum=75, Maximum=1000, Value=240, SmallChange=5, LargeChange=100, BackColor=Color.White };
+    Rectangle headerRect,previewRect,dockRect,panelRect,optionsRect,networkRect,statusRowRect;
+    Rectangle logoRect,segContainerRect,tierIconRect,sceneIconRect,segTrackRect,logRect,optIconRect,netIconRect,dockDividerRect;
+    readonly List<Rectangle> tierRules=new List<Rectangle>();
+    readonly List<Rectangle> drawerRules=new List<Rectangle>();
+    readonly List<Rectangle> drawerFields=new List<Rectangle>();
+    Bitmap surface,dockSkin,tierSkin,optionsSkin,networkSkin;
+    bool narrowLayout=false;
 
-
-    static Label Caption(string name, string text, float size, bool strong) {
+    static Label Caption(string name,string text,float size,bool strong) {
         return new Label {
             Name=name, Text=text, AutoSize=false, TextAlign=ContentAlignment.MiddleLeft,
             Font=new Font(strong?"Segoe UI Semibold":"Segoe UI",size),
-            ForeColor=strong?Ink:Slate, AutoEllipsis=true, UseMnemonic=false
+            ForeColor=strong?Ink:Slate, AutoEllipsis=true, UseMnemonic=false, BackColor=Color.Transparent
         };
     }
-
-    static StudioButton ButtonFor(string name, string text, Action action, bool primary, string glyph) {
+    static StudioButton ButtonFor(string name,string text,Action action,bool primary,string glyph) {
         var button=new StudioButton { Name=name, Text=text, Primary=primary, Glyph=glyph };
-        if(name=="lock" || name=="pause" || name=="wide") button.Font=new Font("Segoe UI Semibold",10);
-        else button.Font=new Font("Segoe UI Semibold",8.8f);
-        if (action!=null) button.Click+=(s,e)=>action();
+        button.Font=new Font("Segoe UI Semibold",name=="lock"||name=="pause"||name=="wide"?10f:9f);
+        if(action!=null)button.Click+=(s,e)=>action();
         return button;
     }
-
-    // Let Windows present the panel and its child controls in one pass.
+    Font Face(float px,int weight) {
+        if(px<9f)px=9f;
+        string key=px.ToString("0.##",Inv)+"/"+weight;
+        Font f;
+        if(!typefaces.TryGetValue(key,out f)) {
+            f=new Font(weight==1?"Segoe UI Semibold":"Segoe UI",px,weight==2?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
+            typefaces.Add(key,f);
+        }
+        return f;
+    }
+    void SetFont(Control c,float px,int weight) {if(c!=null)c.Font=Face(px,weight);}
+    static GraphicsPath RoundRect(Rectangle r,int radius) {return StudioButton.Round(r,Math.Max(1,radius));}
     sealed class StudioSurface : Panel {
         public StudioSurface(){SetStyle(ControlStyles.Opaque|ControlStyles.AllPaintingInWmPaint,true);}
         protected override CreateParams CreateParams {
-            get {
-                const int WS_EX_COMPOSITED=0x02000000;
-                var p=base.CreateParams;
-                p.ExStyle|=WS_EX_COMPOSITED;
-                return p;
-            }
+            get { const int WS_EX_COMPOSITED=0x02000000;var p=base.CreateParams;p.ExStyle|=WS_EX_COMPOSITED;return p; }
         }
     }
-
+    static void ClipCorners(Control c,int radius) {
+        if(c.Width<=radius*2||c.Height<=radius*2)return;
+        using(var path=StudioButton.Round(c.ClientRectangle,radius)) {
+            var old=c.Region;c.Region=new Region(path);if(old!=null)old.Dispose();
+        }
+    }
     void ToggleDrawer(Panel target) {
         Panel next=drawer==target?null:target;
         if(next==drawer)return;
-        shell.SuspendLayout();
-        try {
-            if(drawer!=null)drawer.Visible=false;
-            drawer=next;
-            ArrangePreview(false);
-            if(drawer!=null)drawer.Visible=true;
-            SyncTabStops();
-        } finally {shell.ResumeLayout(false);}
-        home.Invalidate();
-        sideSettings.Invalidate();
-        shell.Invalidate(Rectangle.FromLTRB(pane.Left,U(198),pane.Right,pane.Bottom),false);
-        pane.Invalidate();
+        drawer=next;
+        options.Visible=drawer==options;
+        network.Visible=drawer==network;
+        settings.Selected=drawer==options;
+        obs.Active=drawer==network;
+        ArrangeStudio();
+        if(drawer==network&&port!=null)port.Focus();
+        else if(drawer==options&&holdSlider!=null)holdSlider.Focus();
     }
-
-    string TierTitle(string tier) {
-        return tier=="advanced"?"Lanjutan":tier=="expert"?"Ahli":"Dasar";
+    void ToggleExpertExpand() {
+        if(currentTier!="expert")return;
+        expertExpanded=!expertExpanded;
+        UpdateTierControlAvailability();
+        ArrangeStudio();
+        RefreshDiagnostics();
+        SyncTabStops();
     }
+    void SetAutoZoom(double value) {
+        autoZoomValue=value;
+        tr.KeepSizeMaxZoom=value;
+        SyncAutoZoomButtons();
+        RefreshDiagnostics();
+        if(tierPanel!=null)tierPanel.Invalidate();
+    }
+    void SyncAutoZoomButtons() {
+        if(autoZoom150==null)return;
+        autoZoom150.Selected=Math.Abs(autoZoomValue-1.5)<.001;
+        autoZoom175.Selected=Math.Abs(autoZoomValue-1.75)<.001;
+        autoZoom200.Selected=Math.Abs(autoZoomValue-2.0)<.001;
+        autoZoom150.Invalidate();autoZoom175.Invalidate();autoZoom200.Invalidate();
+    }
+    string TierTitle(string tier) {return tier=="advanced"?"Lanjutan":tier=="expert"?"Ahli":"Dasar";}
     void SelectTier(string tier) {
         string norm=AppSettings.NormalizeTier(tier);
         bool changed=norm!=currentTier;
-        currentTier=norm;
-        appSettings.UiTier=norm;
-        string err;
-        appSettings.TrySave(out err);
+        currentTier=norm;appSettings.UiTier=norm;
+        string err;appSettings.TrySave(out err);
+        if(currentTier!="expert")expertExpanded=false;
         ApplyTier(changed);
     }
     void ApplyTier(bool fromUser) {
@@ -100,32 +151,39 @@ public sealed partial class AppForm {
             tierExpert.Selected=currentTier=="expert";
             tierBasic.Invalidate();tierAdvanced.Invalidate();tierExpert.Invalidate();
         }
-        if(intro!=null)intro.Text=currentTier=="basic"?"Mode Dasar: fokus preview dan kontrol utama.":
-            currentTier=="advanced"?"Mode Lanjutan: tuning praktis dan perilaku kamera.":"Mode Ahli: diagnosa, log, dan pemulihan.";
         UpdateTierControlAvailability();
         ArrangeStudio();
+        ShowStatus();
         if(fromUser) {
             AddDebugLog("Mode tampilan: "+TierTitle(currentTier));
             if(ActiveControl!=null&&!ActiveControl.Visible) {
-                if(start!=null&&start.Enabled)start.Focus();else if(pane!=null)pane.Focus();
+                if(start!=null&&start.Enabled)start.Focus();else pane.Focus();
             }
         }
         RefreshDiagnostics();
         SyncTabStops();
     }
+    void ShowGroup(Control[] controls,bool on) {foreach(var c in controls)if(c!=null)c.Visible=on;}
     void UpdateTierControlAvailability() {
-        if(tierPanel==null||sensitivity==null)return;
+        if(tierPanel==null||sensitivity==null||dockPanel==null)return;
         bool panelOn=drawer==null&&currentTier!="basic";
         bool adv=panelOn&&currentTier=="advanced";
         bool exp=panelOn&&currentTier=="expert";
-        foreach(var c in new Control[]{sensitivity,motionRate,detail,autoZoomMax}) {
-            c.Visible=adv;
-            var lab=tierPanel.Controls[c.Name+"Label"];
-            if(lab!=null)lab.Visible=adv;
-        }
-        if(sceneLabel!=null)sceneLabel.Visible=adv;
-        if(sceneInfo!=null)sceneInfo.Visible=adv;
-        foreach(var c in new Control[]{diagLabel,diagConfig,debugLog,restore}) if(c!=null)c.Visible=exp;
+        options.Visible=drawer==options;
+        network.Visible=drawer==network;
+        tierPanel.Visible=panelOn;
+        ShowGroup(new Control[]{advTitle,advSub,advGroupTracking,advGroupAuto,advGroupScene,advFoot,sensitivityLabel,motionLabel,autoZoomLabel,sceneTitle,sceneSub,sensitivityValue,motionValue,autoZoom150,autoZoom175,autoZoom200,sensitivity,motionRate},adv);
+        ShowGroup(new Control[]{expTitle,expSub,diagLive,diagCocokCap,diagAltCap,diagStateCap,diagBagianCap,diagBoxCap,diagViewCap,diagGoalCap,diagCocok,diagAlt,diagState,diagBagian,diagBox,diagView,diagGoal,logHead,logReadOnly,debugLog,restore,expertExpand},exp);
+        expDetailLabel.Visible=exp&&expertExpanded;
+        bool showKeep=currentTier=="basic"||adv||(exp&&expertExpanded);
+        keepSize.Visible=showKeep;
+        if(currentTier=="basic") {if(keepSize.Parent!=dockPanel)dockPanel.Controls.Add(keepSize);}
+        else {if(keepSize.Parent!=tierPanel)tierPanel.Controls.Add(keepSize);}
+        bool detailInPanel=exp&&expertExpanded&&drawer==null;
+        if(detailInPanel) {if(detail.Parent!=tierPanel)tierPanel.Controls.Add(detail);}
+        else {if(detail.Parent!=options)options.Controls.Add(detail);}
+        detail.Visible=detailInPanel||drawer==options;
+        detailLabel.Visible=drawer==options;
         SyncTabStops();
     }
     void SetTab(Control c,bool on) {
@@ -134,198 +192,187 @@ public sealed partial class AppForm {
     }
     void SyncTabStops() {
         if(hold==null||tierBasic==null||options==null||network==null)return;
-        bool opts=options.Visible,net=network.Visible;
-        SetTab(hold,opts);SetTab(holdSlider,opts);SetTab(autoStart,opts);SetTab(autoUpdate,opts);
-        SetTab(checkUpdate,opts&&checkUpdate.Visible&&checkUpdate.Enabled);
-        SetTab(updateAction,opts&&updateAction.Visible&&updateAction.Enabled);
-        SetTab(cancelUpdate,opts&&cancelUpdate.Visible&&cancelUpdate.Enabled);
+        bool opt=options.Visible,net=network.Visible;
+        bool basic=currentTier=="basic";
+        bool adv=tierPanel.Visible&&currentTier=="advanced";
+        bool exp=tierPanel.Visible&&currentTier=="expert";
+        foreach(Control c in new Control[]{tierBasic,tierAdvanced,tierExpert,obs,settings,minimize,maximize,closeButton})SetTab(c,true);
+        foreach(Control c in new Control[]{start,pause,wide,zoom})SetTab(c,c.Enabled&&c.Visible);
+        SetTab(keepSize,basic||adv||(exp&&expertExpanded));
+        SetTab(sensitivity,adv);SetTab(motionRate,adv);
+        foreach(Control c in new Control[]{autoZoom150,autoZoom175,autoZoom200})SetTab(c,adv);
+        SetTab(restore,exp);SetTab(debugLog,exp);SetTab(expertExpand,exp);
+        SetTab(detail,opt||(exp&&expertExpanded));
+        SetTab(holdSlider,opt);SetTab(hold,opt);
+        SetTab(autoStart,opt);SetTab(autoUpdate,opt);
+        SetTab(checkUpdate,opt&&checkUpdate.Visible&&checkUpdate.Enabled);
+        SetTab(updateAction,opt&&updateAction.Visible&&updateAction.Enabled);
+        SetTab(cancelUpdate,opt&&cancelUpdate.Visible&&cancelUpdate.Enabled);
+        SetTab(about,opt);
         SetTab(port,net);SetTab(pwd,net);SetTab(demo,net);SetTab(disconnect,net);SetTab(connect,net&&connect.Enabled);
-        bool panelOn=drawer==null&&currentTier!="basic";
-        bool adv=panelOn&&currentTier=="advanced";
-        SetTab(sensitivity,adv);SetTab(motionRate,adv);SetTab(detail,adv);SetTab(autoZoomMax,adv);
-        bool exp=panelOn&&currentTier=="expert";
-        SetTab(restore,exp);SetTab(debugLog,exp);
-    }
-
-    void ArrangePreview(bool resize) {
-        int m=U(164),r=shell.Width-U(35),span=r-m;
-        int y=drawer==network?U(551):drawer==options?U(592):U(228);
-        int bottom=shell.Height-U(403);
-        home.Selected=drawer!=options;
-        sideSettings.Selected=drawer==options;
-        intro.Visible=true;
-        bool panelOn=drawer==null&&currentTier!="basic";
-        if(tierPanel!=null)tierPanel.Visible=panelOn;
-        UpdateTierControlAvailability();
-        if(resize) {
-            Place(connection,m+U(18),y+U(10),Math.Max(U(190),91),U(38),19,2);
-            Place(tracking,connection.Right+U(43),y+U(5),span-connection.Width-U(324),U(48),20,0);
-            Place(analysis,r-U(218),y+U(6),U(201),U(46),19,0);
-            Place(match,r-U(252),y+U(6),U(235),U(46),19,1);
-        } else {
-            connection.Top=y+U(10);
-            tracking.Top=y+U(5);
-            analysis.Top=match.Top=y+U(6);
-        }
-        int top=y+U(80);
-        if(panelOn)top=U(296)+U(224)+U(14);
-        pane.SetBounds(m,top,span,bottom-top);
-        ClipCorners(pane,U(16));
-    }
-
-    static readonly Color Card=Color.FromArgb(245,245,255);
-    static readonly Color Strip=Color.FromArgb(233,239,250);
-    static readonly Color Stroke=Color.FromArgb(211,220,238);
-    Label subtitle, analysis, sourceLabel, noteRate, detection;
-    readonly Timer presenceTimer=new Timer { Interval=3000 };
-
-    static void Field(Panel panel,Control field,string id,string text,int x,int width) {
-        var label=Caption(id+"Label",text,8.6f,true);
-        label.SetBounds(x,29,width,19);
-        field.Name=id;
-        field.AccessibleName=text;
-        field.Font=new Font("Segoe UI",9.8f);
-        field.ForeColor=Ink;
-        field.BackColor=Color.White;
-        field.SetBounds(x,51,width,25);
-        panel.Controls.Add(label);
-        panel.Controls.Add(field);
     }
 
     void BuildStudio() {
         Text="AB Track "+AppInfo.Version+" | Kamera ibadah";
-        Font=new Font("Segoe UI",10);
+        Font=Face(12,0);
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        ForeColor=Ink;
-        BackColor=Paper;
-        KeyPreview=true;
-        AutoScaleMode=AutoScaleMode.None;
-        MinimumSize=new Size(500,580);
-        Size=new Size(520,600);
-        shell.Dock=DockStyle.Fill;
-        Controls.Add(shell);
-        title=Caption("title","AB Track",13.5f,true);
-        title.Font=new Font("Segoe UI",14f,FontStyle.Bold);
-        subtitle=Caption("subtitle","Camera Tracking untuk OBS",7.45f,false);
-        credit=Caption("credit","Dibuat oleh Joel Hukubun",8.0f,false);
-        credit.TextAlign=ContentAlignment.MiddleRight;
-        obs=ButtonFor("obs","Koneksi OBS",()=>ToggleDrawer(network),false,"plug");
-        settings=ButtonFor("settings","Setelan",()=>ToggleDrawer(options),false,"settings");
-        detection=Caption("detection","",7.85f,true);
-        detection.TextAlign=ContentAlignment.MiddleCenter;
-        detection.Padding=new Padding(14,0,0,0);
-        detection.Paint+=PaintPresence;
-        connection=Caption("connection","",8.55f,true);
-        connection.TextAlign=ContentAlignment.MiddleCenter;
-        tracking=Caption("tracking","",8.65f,true);
-        tracking.BackColor=Strip;
-        match=Caption("match","",8.2f,true);
-        analysis=Caption("analysis","Analisis maks. 8 Hz",8.15f,false);
-        match.BackColor=analysis.BackColor=Strip;
-        match.TextAlign=analysis.TextAlign=ContentAlignment.MiddleRight;
-        match.ForeColor=Slate;
-        pane.Name="preview";
-        pane.Dock=DockStyle.None;
-        pane.AccessibleName="Preview kamera pembicara";
-        status=Caption("message","",8.8f,false);
-        status.BackColor=Strip;
-        start=ButtonFor("lock","Kunci pilihan",Lock,true,"lock");
-        pause=ButtonFor("pause","Tahan (Spasi)",Pause,false,"pause");
+        ForeColor=Ink;BackColor=Paper;KeyPreview=true;AutoScaleMode=AutoScaleMode.None;
+        MinimumSize=new Size(500,580);Size=new Size(900,650);
+        shell.Dock=DockStyle.Fill;Controls.Add(shell);
+        pane.Name="preview";pane.AccessibleName="Preview kamera";pane.Dock=DockStyle.None;
+        title=Caption("title","AB Track",15,true);
+        subtitle=Caption("subtitle","Studio Kamera",10,false);
+        tierBasic=ButtonFor("tierBasic","Dasar",()=>SelectTier("basic"),false,"layout");
+        tierAdvanced=ButtonFor("tierAdvanced","Lanjutan",()=>SelectTier("advanced"),false,"sliders");
+        tierExpert=ButtonFor("tierExpert","Ahli",()=>SelectTier("expert"),false,"pulse");
+        foreach(var t in new[]{tierBasic,tierAdvanced,tierExpert}){t.TierStyle=true;t.Selected=false;t.UseMnemonic=false;}
+        tierBasic.Selected=true;
+        tierBasic.AccessibleName="Mode Dasar";tierAdvanced.AccessibleName="Mode Lanjutan";tierExpert.AccessibleName="Mode Ahli";
+        obs=ButtonFor("obs","",()=>ToggleDrawer(network),false,"");
+        obs.PillStyle=true;obs.PillTitle="Demo offline";obs.PillShort="Demo";obs.PillSub=Binding.Scene;obs.PillTone="purple";obs.AccessibleName="Koneksi OBS";
+        settings=ButtonFor("settings","",()=>ToggleDrawer(options),false,"settings");
+        settings.IconOnly=true;settings.AccessibleName="Setelan";
+        about=ButtonFor("about","Tentang AB Track",About,false,"info");
+        minimize=ButtonFor("minimize","",()=>WindowState=FormWindowState.Minimized,false,"min");
+        minimize.IconOnly=true;minimize.AccessibleName="Minimalkan";
+        maximize=ButtonFor("maximize","",MaximizeOrRestore,false,"max");
+        maximize.IconOnly=true;maximize.AccessibleName="Maksimalkan";
+        closeButton=ButtonFor("close","",Close,false,"close");
+        closeButton.IconOnly=true;closeButton.AccessibleName="Tutup";
+        tips.SetToolTip(tierBasic,"Mode Dasar: preview dan kontrol utama.");
+        tips.SetToolTip(tierAdvanced,"Mode Lanjutan: kepekaan, frame/gerak, autozoom.");
+        tips.SetToolTip(tierExpert,"Mode Ahli: diagnosa, log, dan pemulihan.");
+        tips.SetToolTip(obs,"Buka atau tutup koneksi OBS.");
+        tips.SetToolTip(settings,"Setelan aplikasi dan pembaruan.");
+        tips.SetToolTip(minimize,"Minimalkan ke taskbar.");
+        tips.SetToolTip(maximize,"Maksimalkan atau pulihkan jendela.");
+        tips.SetToolTip(closeButton,"Tutup AB Track");
+        // Dock
+        start=ButtonFor("lock","Kunci pilihan",Lock,true,"target");
+        pause=ButtonFor("pause","Tahan",Pause,false,"pause");
         wide=ButtonFor("wide","Lebar",()=>Manual(false),false,"wide");
-        restore=ButtonFor("restore","Transform awal",()=>Manual(true),false,"reset");
         keepSize=ButtonFor("keepSize","Pertahankan ukuran subjek",null,false,"");
+        keepSize.ToggleStyle=true;keepSize.AccessibleName="Pertahankan ukuran subjek";
+        tips.SetToolTip(pause,"Hentikan gerak di posisi ini. Spasi atau Esc saat fokus di luar tombol.");
+        tips.SetToolTip(start,"Tarik kotak di kepala dan dada pembicara, lalu kunci.");
+        tips.SetToolTip(wide,"Matikan tracking dan kembalikan bingkai penuh.");
+        tips.SetToolTip(keepSize,"Ukuran kepala dan dada saat Kunci jadi acuan. Subjek menjauh: zoom in. Mendekat: zoom out.");
+        zoomLabel=Caption("zoomLabel","Zoom",12,true);
+        zoomText=new BadgeLabel { Name="zoomText",Text="1.50×",AccessibleName="Nilai zoom" };
+        zoomText.BadgeBack=Color.FromArgb(240,236,255);zoomText.BadgeFore=PurpleDeep;
+        zoom.Name="zoom";zoom.AccessibleName="Zoom";zoom.Minimum=110;zoom.Maximum=200;zoom.Value=150;
+        zoom.TickStyle=TickStyle.None;zoom.AutoSize=false;zoom.BackColor=Color.White;zoom.TabStop=true;
+        dockPanel.Name="dock";dockPanel.BackColor=Card;
+        dockPanel.Controls.AddRange(new Control[]{start,pause,wide,zoomLabel,zoom,zoomText,keepSize});
+        // Advanced inspector
+        advTitle=Caption("advTitle","Tuning Kamera",16,true);
+        advSub=Caption("advSub","Penyesuaian praktis",11,false);
+        advGroupTracking=Caption("advGroupTracking","TRACKING",11,true);
+        advGroupAuto=Caption("advGroupAuto","AUTOZOOM",11,true);
+        advGroupScene=Caption("advGroupScene","PERILAKU SCENE",11,true);
+        advFoot=Caption("advFoot","Perubahan langsung berlaku.",11,false);
+        sensitivityLabel=Caption("sensitivityLabel","Kepekaan",12,true);
+        sensitivityValue=new BadgeLabel { Name="sensitivityValue",Text="Seimbang 55+",AccessibleName="Nilai kepekaan" };
+        sensitivityValue.BadgeBack=PurpleSoft;sensitivityValue.BadgeFore=PurpleDeep;
+        motionLabel=Caption("motionLabel","Frame / gerak",12,true);
+        motionValue=new BadgeLabel { Name="motionValue",Text="30 Hz",AccessibleName="Nilai frame dan gerak" };
+        motionValue.BadgeBack=PurpleSoft;motionValue.BadgeFore=PurpleDeep;
+        autoZoomLabel=Caption("autoZoomLabel","Batas autozoom",12,true);
+        autoZoom150=ButtonFor("autoZoom150","1,50×",()=>SetAutoZoom(1.5),false,"");
+        autoZoom175=ButtonFor("autoZoom175","1,75×",()=>SetAutoZoom(1.75),false,"");
+        autoZoom200=ButtonFor("autoZoom200","2,00×",()=>SetAutoZoom(2.0),false,"");
+        foreach(var b in new[]{autoZoom150,autoZoom175,autoZoom200}){b.SegmentStyle=true;b.AccessibleName="Batas autozoom "+b.Text;}
+        autoZoom200.Selected=true;
+        sceneTitle=Caption("sceneTitle","CunTrack - Frame tetap",12,true);
+        sceneSub=Caption("sceneSub","Tanpa pindah scene",11,false);
+        sensitivity.Name="sensitivity";sensitivity.AccessibleName="Kepekaan";
+        sensitivity.TickStyle=TickStyle.None;sensitivity.AutoSize=false;sensitivity.BackColor=Color.White;
+        motionRate.Name="motion";motionRate.AccessibleName="Frame / gerak";
+        motionRate.TickStyle=TickStyle.None;motionRate.AutoSize=false;motionRate.BackColor=Color.White;
+        // Expert inspector
+        expTitle=Caption("expTitle","Diagnostik",16,true);
+        expSub=Caption("expSub","Status langsung",11,false);
+        diagLive=new BadgeLabel { Name="diagLive",Text="PAUSED",AccessibleName="Status tracking" };
+        diagLive.BadgeBack=GreenSoft;diagLive.BadgeFore=Green;diagLive.BadgeDot=true;diagLive.BadgeDotColor=Color.FromArgb(31,167,116);
+        diagCocokCap=Caption("diagCocokCap","Cocok",11,false);diagAltCap=Caption("diagAltCap","Alternatif",11,false);
+        diagStateCap=Caption("diagStateCap","State",11,false);diagBagianCap=Caption("diagBagianCap","Bagian",11,false);
+        diagBoxCap=Caption("diagBoxCap","Box",11,false);diagViewCap=Caption("diagViewCap","View",11,false);diagGoalCap=Caption("diagGoalCap","Goal",11,false);
+        diagCocok=Caption("diagCocok","0%",12,true);diagAlt=Caption("diagAlt","0%",12,true);
+        diagState=Caption("diagState","PAUSED",12,true);diagBagian=Caption("diagBagian","0 / 3",12,true);
+        diagBox=Caption("diagBox","-",12,true);diagView=Caption("diagView","-",12,true);diagGoal=Caption("diagGoal","-",12,true);
+        foreach(var v in new[]{diagCocok,diagAlt,diagState,diagBagian,diagBox,diagView,diagGoal})v.TextAlign=ContentAlignment.MiddleRight;
+        logHead=Caption("logHead","LOG DIAGNOSTIK",11,true);
+        logReadOnly=Caption("logReadOnly","read-only",10,false);logReadOnly.TextAlign=ContentAlignment.MiddleRight;
+        debugLog.Name="debugLog";debugLog.AccessibleName="Log diagnostik";debugLog.Multiline=true;debugLog.ReadOnly=true;
+        debugLog.ScrollBars=ScrollBars.Vertical;debugLog.WordWrap=true;debugLog.BorderStyle=BorderStyle.None;
+        debugLog.BackColor=Color.FromArgb(246,245,250);debugLog.ForeColor=Color.FromArgb(43,40,64);debugLog.TabStop=false;
+        logFont=new Font("Consolas",10.5f,GraphicsUnit.Pixel);debugLog.Font=logFont;
+        restore=ButtonFor("restore","Transform awal",()=>Manual(true),false,"reset");
+        tips.SetToolTip(restore,"Pulihkan transform saat terhubung. Gunakan sebelum Putus.");
+        expertExpand=ButtonFor("expertExpand","Rincian lanjutan",null,false,"");
+        expertExpand.DisclosureStyle=true;expertExpand.AccessibleName="Rincian lanjutan";
+        expDetailLabel=Caption("expDetailLabel","Detail tracking",11,true);
+        tips.SetToolTip(expertExpand,"Tampilkan atau sembunyikan rincian lanjutan.");
+        tierPanel.Name="tierPanel";tierPanel.BackColor=Card;
+        tierPanel.Controls.AddRange(new Control[]{advTitle,advSub,advGroupTracking,advGroupAuto,advGroupScene,advFoot,
+            sensitivityLabel,sensitivityValue,sensitivity,motionLabel,motionValue,motionRate,autoZoomLabel,
+            autoZoom150,autoZoom175,autoZoom200,sceneTitle,sceneSub,expTitle,expSub,diagLive,
+            diagCocokCap,diagAltCap,diagStateCap,diagBagianCap,diagBoxCap,diagViewCap,diagGoalCap,
+            diagCocok,diagAlt,diagState,diagBagian,diagBox,diagView,diagGoal,logHead,logReadOnly,debugLog,
+            restore,expertExpand,expDetailLabel});
+        // Options drawer
+        optTitle=Caption("optTitle","Setelan",16,true);
+        optSub=Caption("optSub","Aplikasi & pembaruan",11,false);
+        holdLabel=Caption("holdLabel","Tahan (dtk)",12,true);
+        detailLabel=Caption("detailLabel","Detail tracking",12,true);
+        optInfo=Caption("optInfo","Analisis maks. 8 Hz · frame tetap",10,false);
         autoStart=ButtonFor("autoStart","Mulai otomatis",null,false,"");
         autoUpdate=ButtonFor("autoUpdate","Pembaruan otomatis",null,false,"");
         checkUpdate=ButtonFor("checkUpdate","Cek pembaruan",()=>StartUpdateCheck(true),false,"reset");
-        updateAction=ButtonFor("updateAction","Unduh pembaruan",()=>OnUpdateAction(),false,"");
+        updateAction=ButtonFor("updateAction","Unduh pembaruan",()=>OnUpdateAction(),true,"");
         cancelUpdate=ButtonFor("cancelUpdate","Batal",()=>CancelUpdateDownload(),false,"");
-        tierBasic=ButtonFor("tierBasic","Dasar",()=>SelectTier("basic"),false,"");
-        tierAdvanced=ButtonFor("tierAdvanced","Lanjutan",()=>SelectTier("advanced"),false,"");
-        tierExpert=ButtonFor("tierExpert","Ahli",()=>SelectTier("expert"),false,"");
-        foreach(var t in new[]{keepSize,autoStart,autoUpdate}) { t.ToggleStyle=true; t.Click+=(s,e)=>OnToggleChanged((StudioButton)s); }
-        foreach(var t in new[]{tierBasic,tierAdvanced,tierExpert}) t.TierStyle=true;
-        tierBasic.AccessibleName="Mode Dasar";tierAdvanced.AccessibleName="Mode Lanjutan";tierExpert.AccessibleName="Mode Ahli";
-        tips.SetToolTip(tierBasic,"Mode Dasar: preview dan kontrol utama.");
-        tips.SetToolTip(tierAdvanced,"Mode Lanjutan: kepekaan, gerak, detail, batas zoom otomatis.");
-        tips.SetToolTip(tierExpert,"Mode Ahli: diagnosa, log, dan Transform awal.");
-        keepSize.AccessibleName="Pertahankan ukuran subjek";
+        updateStatus=Caption("updateStatus","",11,false);
+        autoStart.ToggleStyle=true;autoUpdate.ToggleStyle=true;
         autoStart.AccessibleName="Mulai otomatis saat login Windows";
         autoUpdate.AccessibleName="Pembaruan otomatis";
-        updateStatus=Caption("updateStatus","",8.0f,false);
-        updateAction.Visible=false;
-        cancelUpdate.Visible=false;
-        tierPanel.Name="tierPanel";tierPanel.BackColor=Card;tierPanel.Visible=false;
-        diagLabel=Caption("diagState","",8.4f,false);
-        diagConfig=Caption("diagConfig","",8.2f,false);diagConfig.AutoEllipsis=false;
-        sceneLabel=Caption("sceneLabel","Perilaku scene",8.6f,true);
-        sceneInfo=Caption("sceneInfo","Scene CunTrack - Frame tetap · tidak memindah scene",8.2f,false);
-        debugLog.Name="debugLog";debugLog.AccessibleName="Log diagnostik";debugLog.Multiline=true;debugLog.ReadOnly=true;
-        debugLog.ScrollBars=ScrollBars.Vertical;debugLog.WordWrap=true;debugLog.BorderStyle=BorderStyle.FixedSingle;
-        debugLog.BackColor=Color.White;debugLog.ForeColor=Ink;debugLog.TabStop=false;
-        logFont=new Font("Consolas",10.2f,GraphicsUnit.Pixel);debugLog.Font=logFont;
-
-        tips.SetToolTip(restore,"Pulihkan transform saat terhubung. Gunakan sebelum Putus.");
-        tips.SetToolTip(pause,"Hentikan gerak di posisi ini dengan Spasi atau Esc.");
-        tips.SetToolTip(start,"Tarik kotak di kepala dan dada pembicara, lalu kunci.");
-        tips.SetToolTip(wide,"Matikan tracking dan kembalikan bingkai penuh.");
-        zoomLabel=Caption("zoomLabel","Zoom",10,true);
-        zoom.Name="zoom";
-        zoom.AccessibleName="Zoom";
-        zoom.TickStyle=TickStyle.None;
-        zoom.BackColor=Color.FromArgb(247,247,255);
-        zoomText=Caption("zoomText","1.50×",10,true);
-        zoomText.TextAlign=ContentAlignment.MiddleCenter;
-        zoomText.ForeColor=Blue;
-        zoomText.BackColor=Color.FromArgb(237,229,255);
-        footer=Caption("footer","",8.15f,false);
-        noteRate=Caption("rate","Analisis maks. 8 Hz",8.15f,false);
-
-        options.Name="options";
-        network.Name="network";
-        options.Visible=network.Visible=false;
-        options.BackColor=network.BackColor=Card;
-        Field(tierPanel,sensitivity,"sensitivity","Kepekaan",30,170);
-        Field(options,hold,"hold","Tahan (dtk)",30,170);
-        options.Controls.Add(holdSlider);
-        holdSlider.ValueChanged+=(o,e)=>hold.Value=holdSlider.Value/100m;
-        hold.ValueChanged+=(o,e)=>{
-            tr.HoldSeconds=(double)hold.Value;
-            holdSlider.Value=(int)(hold.Value*100);
-        };
         tips.SetToolTip(holdSlider,"Geser atau ketik durasi menunggu target, dari 0,75 sampai 10 detik.");
-        Field(tierPanel,motionRate,"motion","Gerak",339,100);
-        Field(network,port,"port","Port lokal",30,94);
-        Field(network,pwd,"password","Password WebSocket",139,169);
-        Field(tierPanel,detail,"detail","Detail tracking",322,133);
-        Field(tierPanel,autoZoomMax,"autoZoomMax","Batas zoom otomatis",322,133);
-
-        pwd.UseSystemPasswordChar=true;
-        pwd.BorderStyle=BorderStyle.None;
-        port.BorderStyle=BorderStyle.None;
+        tips.SetToolTip(autoStart,"Jalankan AB Track saat login Windows untuk pengguna ini. Tidak menyambung ke OBS otomatis.");
+        tips.SetToolTip(autoUpdate,"Periksa rilis stabil resmi di GitHub. Pemasangan selalu meminta konfirmasi.");
+        tips.SetToolTip(checkUpdate,"Cek rilis stabil resmi di GitHub sekarang, tanpa mengubah framing atau menutup aplikasi.");
+        options.Name="options";options.BackColor=Card;
+        options.Controls.AddRange(new Control[]{optTitle,optSub,holdLabel,holdSlider,hold,detailLabel,detail,
+            autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,updateStatus,about,optInfo});
+        // Network drawer
+        netTitle=Caption("netTitle","Koneksi OBS",16,true);
+        netSub=Caption("netSub","WebSocket lokal di komputer ini",11,false);
+        portLabel=Caption("portLabel","Port lokal",12,true);
+        pwdLabel=Caption("pwdLabel","Password WebSocket",12,true);
+        sourceLabel=Caption("sourceLabel","Sumber OBS",12,true);
+        netNote=Caption("netNote","",10,false);netNote.AutoEllipsis=false;
+        hold.Name="hold";port.Name="port";pwd.Name="password";detail.Name="detail";
+        camera.Name="source";camera.AccessibleName="Sumber OBS";camera.BorderStyle=BorderStyle.None;
+        camera.BackColor=Color.White;camera.ForeColor=Slate;camera.TabStop=false;
+        pwd.BorderStyle=BorderStyle.None;pwd.BackColor=Color.White;pwd.UseSystemPasswordChar=true;
+        port.BorderStyle=BorderStyle.None;port.BackColor=Color.White;
         pwd.HandleCreated+=(s,e)=>SetCue(pwd.Handle,0x1501,new IntPtr(1),"Masukkan password...");
-        camera.Name="source";
-        camera.AccessibleName="Sumber OBS";
-        camera.BorderStyle=BorderStyle.None;
-        camera.BackColor=Card;
-        camera.ForeColor=Slate;
-        camera.Font=new Font("Segoe UI",8.6f);
-        camera.TabStop=false;
         demo=ButtonFor("demo","Demo",()=>{Detach(true);ToggleDrawer(null);},false,"play");
         disconnect=ButtonFor("disconnect","Putus",()=>Detach(false),false,"pause");
         connect=ButtonFor("connect","Hubungkan",ConnectNow,true,"link");
-        sourceLabel=Caption("sourceLabel","Sumber OBS",8.6f,true);
-        network.Controls.AddRange(new Control[]{sourceLabel,camera,demo,disconnect,connect});
-        tierPanel.Controls.AddRange(new Control[]{restore,diagLabel,diagConfig,sceneLabel,sceneInfo,debugLog});
-        options.Controls.AddRange(new Control[]{autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,updateStatus});
-        shell.Controls.AddRange(new Control[]{title,subtitle,detection,obs,settings,network,options,tierPanel,connection,tracking,match,
-            analysis,pane,status,start,pause,wide,zoomLabel,zoom,zoomText,keepSize,tierBasic,tierAdvanced,tierExpert,footer,noteRate,credit});
-        network.Paint+=PaintCard;
-        options.Paint+=PaintCard;
-        tierPanel.Paint+=PaintCard;
-
+        network.Name="network";network.BackColor=Card;
+        network.Controls.AddRange(new Control[]{netTitle,netSub,portLabel,port,pwdLabel,pwd,sourceLabel,camera,demo,disconnect,connect,netNote});
+        tracking=Caption("tracking","Dijeda · PAUSED",12.5f,true);
+        sceneRow=Caption("sceneRow","Scene CunTrack - Frame · Demo offline",11.5f,false);sceneRow.TextAlign=ContentAlignment.MiddleRight;
+        shell.Controls.AddRange(new Control[]{title,subtitle,tierBasic,tierAdvanced,tierExpert,obs,settings,minimize,maximize,closeButton,
+            pane,dockPanel,tierPanel,options,network,tracking,sceneRow});
+        dockPanel.Paint+=PaintCard;tierPanel.Paint+=PaintCard;options.Paint+=PaintCard;network.Paint+=PaintCard;
+        options.Visible=network.Visible=false;
+        foreach(var t in new[]{keepSize,autoStart,autoUpdate}){t.Click+=(s,e)=>OnToggleChanged((StudioButton)s);}
+        expertExpand.Click+=(s,e)=>ToggleExpertExpand();
+        holdSlider.ValueChanged+=(o,e)=>hold.Value=holdSlider.Value/100m;
+        hold.ValueChanged+=(o,e)=>{tr.HoldSeconds=(double)hold.Value;holdSlider.Value=(int)(hold.Value*100);};
+        shell.Paint+=PaintStudio;shell.Resize+=(s,e)=>ArrangeStudio();
+        StyleCombo(detail);
         InstallChrome();
-        shell.Paint+=PaintStudio;
-        shell.Resize+=(s,e)=>ArrangeStudio();
         ArrangeStudio();
         ConfigurePresence();
         Disposed+=(s,e)=>{tips.Dispose();presenceTimer.Dispose();};
@@ -333,77 +380,39 @@ public sealed partial class AppForm {
 
     [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
     static extern IntPtr SetCue(IntPtr handle,int message,IntPtr showOnFocus,string text);
-
-    static void ClipCorners(Control c,int radius) {
-        if(c.Width<=radius*2 || c.Height<=radius*2)return;
-        using(var path=StudioButton.Round(c.ClientRectangle,radius)) {
-            var old=c.Region;
-            c.Region=new Region(path);
-            if(old!=null)old.Dispose();
-        }
-    }
-
-    Label hero, intro;
-    StudioButton home, sideObs, sideSettings, about, minimize, closeButton;
-    float scale;
-    Bitmap surface;
-    readonly System.Collections.Generic.Dictionary<string,Font> typefaces=new System.Collections.Generic.Dictionary<string,Font>();
-
     void InstallChrome() {
         FormBorderStyle=FormBorderStyle.None;
         MaximizeBox=true;
-        Size=new Size(520,600);
-        MinimumSize=new Size(500,580);
-        hero=Caption("hero","Tracking Kamera",12,true);
-        intro=Caption("intro","Atur koneksi, pilih sumber, dan mulai tracking.",9,false);
-        home=ButtonFor("sideHome","Tracking",()=>ToggleDrawer(null),false,"home");
-        sideObs=ButtonFor("sideObs","OBS",()=>{if(drawer!=network)ToggleDrawer(network);},false,"monitor");
-        sideSettings=ButtonFor("sideSettings","Setting",()=>{if(drawer!=options)ToggleDrawer(options);},false,"sliders");
-        about=ButtonFor("sideAbout","Tentang",About,false,"info");
-        minimize=ButtonFor("minimize","",()=>WindowState=FormWindowState.Minimized,false,"min");
-        closeButton=ButtonFor("close","",Close,false,"close");
-        settings.Text="";
-        settings.AccessibleName="Setelan";
-        minimize.AccessibleName="Minimalkan";
-        closeButton.AccessibleName="Tutup";
-        tips.SetToolTip(settings,"Setelan");
-        tips.SetToolTip(minimize,"Minimalkan");
-        tips.SetToolTip(closeButton,"Tutup AB Track");
-        tips.SetToolTip(home,"Tutup panel untuk memperbesar preview");
-        shell.Controls.AddRange(new Control[]{hero,intro,home,sideObs,sideSettings,about,minimize,closeButton});
-        foreach(Control parent in new Control[]{shell,network,options,tierPanel})foreach(Control c in parent.Controls) {
-            if(c is Label && c!=detection && c!=connection && c!=zoomText)c.BackColor=Color.Transparent;
-        }
-        foreach(Control c in new Control[]{shell,title,subtitle,intro,hero}) {
+        shell.MouseDown+=DragWindow;
+        shell.DoubleClick+=(s,e)=>{if(shell.PointToClient(Cursor.Position).Y<56)MaximizeOrRestore();};
+        foreach(Control c in new Control[]{title,subtitle}) {
             c.MouseDown+=DragWindow;
-            c.DoubleClick+=(o,e)=>{if(o!=shell || shell.PointToClient(Cursor.Position).Y<U(122)) MaximizeOrRestore();};
+            c.DoubleClick+=(s,e)=>MaximizeOrRestore();
         }
-        StyleCombo(detail);StyleCombo(motionRate);StyleCombo(sensitivity);StyleCombo(autoZoomMax);
-        hold.BorderStyle=BorderStyle.None;
-        camera.BackColor=Card;
-        obs.Glyph="link";
-        foreach(var badge in new Label[]{detection,connection,zoomText}) badge.Paint+=(o,e)=>{
-            var label=(Label)o;
-            using(var corners=new GraphicsPath(FillMode.Alternate))
-            using(var rounded=StudioButton.Round(label.ClientRectangle,Math.Max(3,label.Height/(label==detection?2:3))))
-            using(var outside=new SolidBrush(label==connection?Color.FromArgb(236,231,254):label==detection?Color.FromArgb(236,233,255):Color.FromArgb(247,247,255))) {
-                corners.AddRectangle(label.ClientRectangle);
-                corners.AddPath(rounded,false);
-                e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-                e.Graphics.FillPath(outside,corners);
-            }
+        shell.MouseMove+=(o,e)=>{shell.Cursor=Cursors.Default;};
+        Disposed+=(o,e)=>{
+            if(dockSkin!=null)dockSkin.Dispose();if(tierSkin!=null)tierSkin.Dispose();
+            if(optionsSkin!=null)optionsSkin.Dispose();if(networkSkin!=null)networkSkin.Dispose();
+            if(surface!=null)surface.Dispose();if(logFont!=null)logFont.Dispose();
+            foreach(var face in typefaces.Values)face.Dispose();
         };
-        shell.MouseMove+=(o,e)=>{int hit=Edge(e.Location);shell.Cursor=hit==0?Cursors.Default:
-            hit==10||hit==11?Cursors.SizeWE:hit==12||hit==15?Cursors.SizeNS:hit==13||hit==17?Cursors.SizeNWSE:Cursors.SizeNESW;};
-
-        Disposed+=(o,e)=>{if(networkSkin!=null)networkSkin.Dispose();if(optionsSkin!=null)optionsSkin.Dispose();if(tierSkin!=null)tierSkin.Dispose();if(surface!=null)surface.Dispose();if(logFont!=null)logFont.Dispose();foreach(var face in typefaces.Values)face.Dispose();};
     }
-
+    void StyleCombo(ComboBox combo) {
+        combo.FlatStyle=FlatStyle.Flat;
+        combo.DrawMode=DrawMode.OwnerDrawFixed;
+        combo.BackColor=Color.White;combo.ForeColor=Ink;
+        combo.DrawItem+=(o,e)=>{
+            if(e.Index<0)return;
+            bool hot=(e.State&DrawItemState.Selected)!=0 && (e.State&DrawItemState.ComboBoxEdit)==0;
+            using(var b=new SolidBrush(hot?Color.FromArgb(244,241,255):Color.White))e.Graphics.FillRectangle(b,e.Bounds);
+            TextRenderer.DrawText(e.Graphics,combo.Items[e.Index].ToString(),combo.Font,e.Bounds,Ink,
+                TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+        };
+    }
     void About() {
-        MessageBox.Show(this,"AB Track "+AppInfo.Version+"\r\nCamera Tracking untuk OBS\r\nDibuat oleh Joel Hukubun\r\n\r\nSpasi atau Esc menahan bingkai saat jendela aktif.\r\nMode Dasar, Lanjutan, dan Ahli dipilih di bagian atas workspace.\r\nGunakan Transform awal sebelum Putus untuk memulihkan posisi kamera.",
+        MessageBox.Show(this,"AB Track "+AppInfo.Version+"\r\nCamera Tracking untuk OBS\r\nDibuat oleh Joel Hukubun\r\n\r\nMode Dasar, Lanjutan, dan Ahli mengubah tampilan kontrol, bukan target atau OBS.\r\nSpasi atau Esc menahan bingkai saat fokus di luar tombol.\r\nGunakan Transform awal sebelum Putus untuk memulihkan posisi kamera.",
             "Tentang AB Track",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
-
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool ReleaseCapture();
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -415,320 +424,31 @@ public sealed partial class AppForm {
         MaximizedBounds=bounds;
         WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;
     }
-    int Edge(Point p) {
-        if(WindowState!=FormWindowState.Normal)return 0;
-        int n=Math.Max(5,U(8));
-        bool l=p.X<n,r=p.X>=shell.Width-n;
-        if(p.Y<n)return l?13:r?14:12;
-        if(p.Y>=shell.Height-n)return l?16:r?17:15;
-        return l?10:r?11:0;
-    }
     void DragWindow(object sender,MouseEventArgs e) {
         if(e.Button!=MouseButtons.Left)return;
         var point=shell.PointToClient(((Control)sender).PointToScreen(e.Location));
-        int hit=Edge(point);
-        if(hit==0 && point.Y>U(122) && sender==shell)return;
+        if(point.Y>56)return;
         if(e.Clicks>1)return;
         ReleaseCapture();
-        SendMessage(Handle,0xA1,new IntPtr(hit==0?2:hit),IntPtr.Zero);
+        SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);
     }
-
-    void StyleCombo(ComboBox combo) {
-        combo.FlatStyle=FlatStyle.Flat;
-        combo.DrawMode=DrawMode.OwnerDrawFixed;
-        combo.DrawItem+=(o,e)=>{
-            if(e.Index<0)return;
-            bool hot=(e.State&DrawItemState.Selected)!=0 && (e.State&DrawItemState.ComboBoxEdit)==0;
-            e.Graphics.FillRectangle(hot?Brushes.Lavender:Brushes.White,e.Bounds);
-            TextRenderer.DrawText(e.Graphics,combo.Items[e.Index].ToString(),combo.Font,e.Bounds,Ink,
-                TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding);
-        };
+    int Measure(string text,Font font) {return TextRenderer.MeasureText(text,font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width;}
+    int ButtonWidth(StudioButton b,float px,int glyph,int padX) {
+        SetFont(b,px,1);
+        int tw=Measure(b.Text,b.Font);
+        int iw=b.IconOnly?0:(glyph+6);
+        return tw+iw+padX*2;
     }
-
-    int U(float value) {return (int)Math.Round(value*scale);}
-    Font Face(int px,int weight) {
-        px=Math.Max(9,px);
-        string key=px+"/"+weight;
-        Font f;
-        if(!typefaces.TryGetValue(key,out f)) {
-            f=new Font(weight==1?"Segoe UI Semibold":"Segoe UI",px,weight==2?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
-            typefaces.Add(key,f);
-        }
-        return f;
+    void SetButton(StudioButton b,int x,int y,int w,int h,float px,int glyphPx,int padX,bool primary) {
+        b.Primary=primary;b.GlyphPx=glyphPx;SetFont(b,px,1);b.SetBounds(x,y,w,h);
     }
-    void Place(Control c,int x,int y,int w,int h,int font,int weight) {
-        int px=U(font);
-        if(c is Label || c is Button) {
-            if(c==title || c==hero)px=Math.Max(17,px);
-            else if(font>=20)px=Math.Max(10,px);
-            string probe=c.Text;
-            if(c==tracking)probe="Sinyal lemah · DEGRADED";
-            if(c==match)probe="Cocok 100/100 · 3/3";
-            if(c==detection)probe="OBS Terdeteksi";
-            if(c==connection)probe="TIDAK TERHUBUNG";
-            if(c==footer)probe="Gerak: 30 Hz";
-            int room=w-(c==detection?U(34):0);
-            if(c is StudioButton && ((StudioButton)c).ToggleStyle)room=Math.Max(30,w-Math.Max(26,c.Height*3/2));
-            if(c is Label && c!=status && c!=zoomText && probe.Length>0) {
-                while(px>9 && TextRenderer.MeasureText(probe,Face(px,weight)).Width>room)px--;
-            }
-        }
-        c.Font=Face(px,weight);
-        if(c is ComboBox)((ComboBox)c).ItemHeight=Math.Max(c.Font.Height,h-6);
-        c.SetBounds(x,y,w,h);
-    }
-
-    void ArrangeStudio() {
-        int w=shell.ClientSize.Width,h=shell.ClientSize.Height;
-        if(w<460 || h<480 || hero==null)return;
-        scale=Math.Min(w/1190f,h/1324f);
-        int m=U(164),r=w-U(35),span=r-m;
-        int bottom=h-U(403);
-        shell.SuspendLayout();
-        network.SuspendLayout();options.SuspendLayout();tierPanel.SuspendLayout();
-        Place(title,U(132),U(15),U(340),U(50),39,2);
-        Place(subtitle,U(133),U(66),Math.Max(127,U(321)),U(34),20,0);
-        detection.Padding=new Padding(U(28),0,0,0);
-        int detectW=Math.Max(94,U(200));
-        Place(detection,w-U(487)-detectW,U(35),detectW,U(52),20,0);
-        Place(obs,w-U(471),U(33),U(228),U(57),21,1);
-        Place(settings,w-U(231),U(33),U(72),U(57),20,1);
-        Place(minimize,w-U(137),U(30),U(56),U(60),21,0);
-        Place(closeButton,w-U(78),U(30),U(60),U(60),21,0);
-        Place(home,U(7),U(152),U(118),U(104),19,1);
-        Place(sideObs,U(7),U(267),U(118),U(104),19,0);
-        Place(sideSettings,U(7),U(380),U(118),U(104),19,0);
-        Place(about,U(7),U(547),U(118),U(104),19,0);
-        int selW=U(508),selX=m+span-selW,seg=(selW-U(10))/3;
-        Place(hero,m-U(4),U(136),span-U(530),U(50),38,2);
-        Place(tierBasic,selX,U(141),seg,U(46),20,1);
-        Place(tierAdvanced,selX+seg+U(5),U(141),seg,U(46),20,1);
-        Place(tierExpert,selX+2*(seg+U(5)),U(141),seg,U(46),20,1);
-        Place(intro,m-U(3),U(194),span,U(30),20,0);
-        ArrangePreview(true);
-        network.SetBounds(m,U(287),span,U(240));
-        options.SetBounds(m,U(287),span,U(272));
-        tierPanel.SetBounds(m,U(296),span,U(224));
-        int ox=U(43);
-        int portW=U(340),pwdX=ox+portW+U(24),pwdW=span-ox-portW-U(24)-U(30);
-        PutField(network,port,ox,portW);
-        PutField(network,pwd,pwdX,pwdW);
-        PutField(options,hold,ox,U(360));
-        autoStart.SetBounds(ox+U(384),U(54),span-U(384)-U(43)-U(38),U(48));
-        autoUpdate.SetBounds(ox,U(112),U(465),U(48));
-        checkUpdate.SetBounds(ox+U(487),U(112),span-U(487)-U(43)-U(38),U(48));
-        Place(updateStatus,ox,U(168),span-U(80),U(34),19,0);
-        updateAction.SetBounds(ox,U(208),U(320),U(46));
-        cancelUpdate.SetBounds(ox+U(334),U(208),U(150),U(46));
-        int right=hold.Right;
-        hold.Width=Math.Max(49,U(108));
-        hold.Left=right-hold.Width;
-        holdSlider.SetBounds(ox+U(9),U(63),hold.Left-ox-U(17),U(42));
-        int tx=U(50),inner=span-U(100);
-        int part=(inner-U(44))/3;
-        int ax1=tx,ax2=tx+part+U(22),ax3=tx+2*(part+U(22));
-        PutField(tierPanel,sensitivity,ax1,part);
-        PutField(tierPanel,motionRate,ax2,part);
-        PutField(tierPanel,detail,ax3,part);
-        PutFieldAt(tierPanel,autoZoomMax,tx,U(235),U(114),U(158));
-        Place(sceneLabel,tx+U(248),U(114),inner-U(248),U(36),20,1);
-        Place(sceneInfo,tx+U(252),U(160),inner-U(256),U(40),19,0);
-        Place(diagLabel,tx,U(10),inner,U(30),19,0);
-        Place(diagConfig,tx,U(40),inner,U(56),19,0);
-        debugLog.SetBounds(tx,U(100),Math.Max(U(200),inner-U(220)),U(108));
-        restore.SetBounds(tx+inner-U(210),U(100),U(210),U(100));
-        int block=span-U(618);
-        Place(sourceLabel,U(87),U(149),block-U(92),U(33),21,1);
-        Place(camera,U(89),U(183),block-U(96),U(34),20,0);
-        Place(demo,block,U(152),U(172),U(60),21,1);
-        Place(disconnect,block+U(184),U(152),U(161),U(60),21,1);
-        Place(connect,block+U(357),U(150),U(240),U(64),21,1);
-        Place(status,m+U(85),bottom+U(26),span-U(103),U(62),20,0);
-        int a=(span-U(30))/3;
-        Place(start,m-U(2),bottom+U(111),a+U(18),U(72),22,1);
-        Place(pause,m+a+U(29),bottom+U(111),a+U(4),U(72),22,1);
-        Place(wide,m+2*a+U(45),bottom+U(111),span-2*a-U(43),U(72),22,1);
-        Place(zoomLabel,m-U(4),bottom+U(209),U(82),U(58),22,1);
-        int keepW=U(390);
-        int zoomW=span-U(86)-U(105)-keepW-U(30);
-        zoom.SetBounds(m+U(86),bottom+U(211),zoomW,U(62));
-        Place(zoomText,m+U(86)+zoomW+U(8),bottom+U(218),U(105),U(50),22,1);
-        Place(keepSize,r-keepW,bottom+U(207),keepW,U(54),19,1);
-        Place(footer,m+U(48),h-U(86),U(136),U(43),18,0);
-        Place(noteRate,m+U(255),h-U(86),U(256),U(43),18,0);
-        Place(credit,r-U(286),h-U(86),U(285),U(43),18,0);
-        ClipCorners(connection,U(12));ClipCorners(detection,U(23));
-        ClipCorners(zoomText,U(12));ClipCorners(network,U(20));ClipCorners(options,U(20));ClipCorners(tierPanel,U(20));
-        tierPanel.Visible=drawer==null&&currentTier!="basic";
-        UpdateTierControlAvailability();
-        network.ResumeLayout();options.ResumeLayout();tierPanel.ResumeLayout();
-        shell.ResumeLayout();
-        if(surface!=null){surface.Dispose();surface=null;}
-        shell.Invalidate(true);
-    }
-    void PutField(Panel owner,Control field,int x,int width) {
-        int inset=U(field is ComboBox?11:15);
-        var label=owner.Controls[field.Name+"Label"];
-        Place(label,x-U(4),U(17),width+U(6),U(36),20,1);
-        int h=U(48), top=U(60);
-        Place(field,x+inset,top,width-2*inset,h-U(6),21,0);
-        field.Top=top+(h-field.Height)/2;
-    }
-    void PutFieldAt(Panel owner,Control field,int x,int width,int labelY,int fieldTop) {
-        int inset=U(field is ComboBox?11:15);
-        var label=owner.Controls[field.Name+"Label"];
-        Place(label,x-U(4),labelY,width+U(6),U(36),20,1);
-        int h=U(48);
-        Place(field,x+inset,fieldTop,width-2*inset,h-U(6),21,0);
-        field.Top=fieldTop+(h-field.Height)/2;
-    }
-    static void Tint(Graphics g,Rectangle rect,int radius,Color top,Color end,Color border) {
-        using(var path=StudioButton.Round(rect,Math.Max(1,radius)))
-        using(var b=new LinearGradientBrush(rect,top,end,34f))
-        using(var p=new Pen(border)) {
-            g.FillPath(b,path);g.DrawPath(p,path);
-        }
-    }
-    static void Halo(Graphics g,int x,int y,int rx,int ry,Color color) {
-        using(var shape=new GraphicsPath()) {
-            shape.AddEllipse(x-rx,y-ry,rx*2,ry*2);
-            using(var glow=new PathGradientBrush(shape)) {
-                glow.CenterColor=color;
-                glow.SurroundColors=new[]{Color.FromArgb(0,color)};
-                g.FillPath(glow,shape);
-            }
-        }
-    }
-    void Symbol(Graphics g,string name,int x,int y,int size,Color ink){
-        StudioButton.DrawGlyph(g,name,x,y,U(size),ink);
-    }
-    void PaintStudio(object sender,PaintEventArgs e) {
-        if(shell.Width<450 || shell.Height<450 || scale<=0)return;
-        if(surface==null || surface.Size!=shell.ClientSize) {
-            if(surface!=null)surface.Dispose();
-            surface=new Bitmap(shell.Width,shell.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-            using(var canvas=Graphics.FromImage(surface))PaintSurface(canvas);
-        }
-        var g=e.Graphics;
-        Rectangle area=Rectangle.Intersect(shell.ClientRectangle,e.ClipRectangle);
-        if(area.Width<=0 || area.Height<=0)return;
-        area=Blit(g,surface);
-        if(area.Bottom<U(232) || area.Top>pane.Top || area.Right<=U(160))return;
-        g.SmoothingMode=SmoothingMode.AntiAlias;
-        int m=U(164),span=shell.Width-m-U(35);
-        if(drawer!=null)Tint(g,new Rectangle(m,U(248),U(53),U(4)),U(2),Blue,Color.MediumPurple,Color.Transparent);
-        int y=connection.Top-U(10);
-        Tint(g,new Rectangle(m,y,span,U(58)),U(16),Color.FromArgb(237,231,255),Color.FromArgb(231,235,251),Color.White);
-        using(var p=new Pen(Color.FromArgb(203,202,226)))
-            g.DrawLine(p,connection.Right+U(21),y+U(18),connection.Right+U(21),y+U(40));
-        if(analysis.Visible)Symbol(e.Graphics,"pulse",shell.Width-U(262),connection.Top+U(5),30,Slate);
-    }
-    void PaintSurface(Graphics g) {
-        int w=shell.Width,h=shell.Height,m=U(164),span=w-m-U(35);
-        g.SmoothingMode=SmoothingMode.AntiAlias;
-        g.Clear(Color.FromArgb(244,244,255));
-        Halo(g,w-U(286),-U(45),U(565),U(292),Color.FromArgb(150,158,122,255));
-        Halo(g,0,h,U(450),U(440),Color.FromArgb(105,223,195,255));
-        using(var brush=new SolidBrush(Color.FromArgb(49,164,127,255)))g.FillEllipse(brush,w-U(395),-U(155),U(160),U(186));
-        using(var path=new GraphicsPath()) {
-            path.AddArc(U(125),U(124),U(50),U(50),180,90);
-            path.AddLine(U(150),U(124),w-U(210),U(124));
-            path.AddBezier(w-U(210),U(124),w-U(106),U(124),w-U(108),U(190),w,U(227));
-            path.AddLine(w,U(227),w,h);path.AddLine(w,h,U(125),h);path.CloseFigure();
-            using(var bg=new LinearGradientBrush(shell.ClientRectangle,Color.FromArgb(252,251,255),Color.FromArgb(243,245,255),55f))g.FillPath(bg,path);
-            var save=g.Save();g.SetClip(path);
-            Halo(g,w-U(158),U(108),U(470),U(330),Color.FromArgb(120,173,145,255));
-            Halo(g,w,U(701),U(580),U(570),Color.FromArgb(75,219,224,255));
-            g.Restore(save);
-            g.DrawPath(Pens.White,path);
-        }
-        Tint(g,new Rectangle(U(40),U(28),U(67),U(67)),U(16),Color.FromArgb(137,83,240),Color.FromArgb(61,29,142),Color.White);
-        using(var p=new Pen(Color.White,Math.Max(1.55f,3.1f*scale))) {
-            p.LineJoin=LineJoin.Round;
-            for(int i=0;i<4;i++){
-                int dx=i%2==0?1:-1,dy=i<2?1:-1;
-                int x=U(74-16*dx),cy=U(62-16*dy);
-                g.DrawLines(p,new[]{new Point(x+U(10)*dx,cy),new Point(x,cy),new Point(x,cy+U(10)*dy)});
-            }
-        }
-        g.FillEllipse(Brushes.White,U(68),U(56),U(12),U(12));
-        int bottom=pane.Bottom;
-        Tint(g,new Rectangle(m,bottom+U(25),span,U(63)),U(16),Color.FromArgb(237,231,255),Color.FromArgb(234,236,250),Color.White);
-        Tint(g,new Rectangle(m,bottom+U(28),U(7),U(57)),U(3),Color.MediumPurple,Color.FromArgb(155,103,255),Color.Transparent);
-        Symbol(g,"info",m+U(37),bottom+U(40),30,Blue);
-        Symbol(g,"pulse",m+U(4),h-U(76),26,Slate);
-        Symbol(g,"meter",m+U(215),h-U(76),26,Slate);
-        Symbol(g,"pen",w-U(328),h-U(76),24,Slate);
-        using(var p=new Pen(Color.FromArgb(203,202,226))) {
-            g.DrawLine(p,U(30),U(519),U(100),U(519));
-            g.DrawLine(p,w-U(141),U(42),w-U(141),U(80));
-            g.DrawLine(p,m,h-U(100),w-U(34),h-U(100));
-            g.DrawLine(p,m+U(188),h-U(74),m+U(188),h-U(52));
-        }
-    }
-    // Child labels and buttons request the same panel background. Rasterize it once per size.
-    Bitmap networkSkin,optionsSkin,tierSkin;
-    void PaintCard(object sender, PaintEventArgs e) {
-        Panel panel=(Panel)sender;
-        bool isNetwork=panel==network;
-        Bitmap skin=isNetwork?networkSkin:panel==options?optionsSkin:tierSkin;
-        if(skin==null || skin.Size!=panel.ClientSize) {
-            if(skin!=null)skin.Dispose();
-            skin=new Bitmap(panel.Width,panel.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-            using(var canvas=Graphics.FromImage(skin)){
-                canvas.Clear(Card);
-                DrawCard(panel,canvas);
-            }
-            if(isNetwork)networkSkin=skin;else if(panel==options)optionsSkin=skin;else tierSkin=skin;
-        }
-        Blit(e.Graphics,skin);
-    }
-    static Rectangle Blit(Graphics g,Bitmap image) {
-        Rectangle bounds=Rectangle.Intersect(new Rectangle(Point.Empty,image.Size),Rectangle.Ceiling(g.VisibleClipBounds));
-        if(bounds.Width>0 && bounds.Height>0) {
-            var mode=g.CompositingMode;
-            g.CompositingMode=CompositingMode.SourceCopy;
-            g.DrawImageUnscaled(image,0,0);
-            g.CompositingMode=mode;
-        }
-        return bounds;
-    }
-    void DrawCard(Panel panel,Graphics g) { // painter
-        g.SmoothingMode=SmoothingMode.AntiAlias;
-        Tint(g,new Rectangle(0,0,panel.Width-1,panel.Height-1),U(19),Color.FromArgb(250,249,255),Color.FromArgb(237,239,255),Stroke);
-        if(panel==network) {
-            using(var p=new Pen(Stroke))g.DrawLine(p,U(34),U(131),panel.Width-U(30),U(131));
-            Symbol(g,"camera",U(34),U(160),35,Ink);
-        }
-        if(panel==tierPanel&&sceneInfo!=null&&sceneInfo.Visible) {
-            var sr=new Rectangle(sceneInfo.Left-U(4),sceneInfo.Top-U(2),sceneInfo.Width+U(8),sceneInfo.Height+U(4));
-            Tint(g,sr,U(10),Color.FromArgb(247,247,255),Color.White,Color.FromArgb(214,212,235));
-        }
-        DrawFields(panel,g,panel==network?new Control[]{port,pwd}:panel==options?new Control[]{hold}:new Control[]{sensitivity,motionRate,detail,autoZoomMax});
-    }
-    void DrawFields(Panel panel,Graphics g,Control[] fields) {
-        foreach(Control f in fields) {
-            if(!f.Visible)continue;
-            var lab=panel.Controls[f.Name+"Label"];
-            if(lab==null||!lab.Visible)continue;
-            var rect=new Rectangle(lab.Left+U(4),lab.Top+U(42),lab.Width-U(6),U(50));
-            Tint(g,rect,U(10),Color.White,Color.FromArgb(251,250,255),(f.Focused || f==hold && holdSlider.Focused)?Blue:Color.FromArgb(197,194,220));
-            Symbol(g,f==port?"link":f==pwd?"lock":f==detail?"layers":f==autoZoomMax?"meter":"sliders",lab.Left-U(36),lab.Top+U(7),23,Slate);
-        }
-    }
-    void PaintPresence(object sender,PaintEventArgs e) {
-        e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-        using(var brush=new SolidBrush(detection.ForeColor))e.Graphics.FillEllipse(brush,U(16),U(20),U(12),U(12));
-    }
-
     void ConfigurePresence() {
-        tips.SetToolTip(detection,"Keberadaan aplikasi OBS di Windows. Status koneksi kamera ada di atas preview.");
+        tips.SetToolTip(obs,"Status koneksi OBS. Klik untuk membuka pengaturan koneksi.");
         UpdatePresence();
         presenceTimer.Tick+=(s,e)=>UpdatePresence();
         presenceTimer.Start();
         ToggleDrawer(null);
     }
-
     void UpdatePresence() {
         bool running=false;
         try {
@@ -739,22 +459,17 @@ public sealed partial class AppForm {
                 if(running)break;
             }
             RenderPresence(running);
-        }
-        catch(System.ComponentModel.Win32Exception){RenderPresence(false); detection.Text="OBS belum dicek";}
-        catch(InvalidOperationException){RenderPresence(false); detection.Text="OBS belum dicek";}
+        } catch(System.ComponentModel.Win32Exception){RenderPresence(false);}
+        catch(InvalidOperationException){RenderPresence(false);}
     }
     void RenderPresence(bool running) {
-        detection.Text=running?"OBS Terdeteksi":"OBS tidak aktif";
-        detection.ForeColor=running?Color.FromArgb(0,109,67):Slate;
-        detection.BackColor=running?Color.FromArgb(215,244,233):Color.FromArgb(227,234,246);
+        if(obs!=null)obs.Invalidate();
     }
-
-
     static void DrawCamera(object sender,DrawItemEventArgs e) {
         var list=(ListBox)sender;
         if(e.Index<0 || e.Index>=list.Items.Count)return;
         bool active=(e.State&DrawItemState.Selected)!=0;
-        using(var bg=new SolidBrush(active?Blue:Color.White)) e.Graphics.FillRectangle(bg,e.Bounds);
+        using(var bg=new SolidBrush(active?Purple:Color.White))e.Graphics.FillRectangle(bg,e.Bounds);
         var bounds=Rectangle.Inflate(e.Bounds,-10,0);
         TextRenderer.DrawText(e.Graphics,list.Items[e.Index].ToString(),list.Font,bounds,active?Color.White:Ink,
             TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
@@ -762,73 +477,755 @@ public sealed partial class AppForm {
     }
     void ShowStatus() {
         bool linked=bind!=null;
-        if(linked && drawer==network && connection.Text!="OBS LOKAL") ToggleDrawer(null);
-        connection.Text=demoMode?"DEMO OFFLINE":linked?"OBS LOKAL":socket!=null?"MENGHUBUNGKAN":"TIDAK TERHUBUNG";
-        connection.ForeColor=linked?Color.FromArgb(0,109,79):demoMode?Blue:Slate;
-        connection.BackColor=linked?Color.FromArgb(213,245,233):demoMode?Color.FromArgb(226,211,255):Color.FromArgb(230,234,241);
-        obs.Text="Koneksi OBS";
         string state=tr.State;
-        string label="Dijeda";
-        Color color=Slate;
+        string label="Dijeda";Color color=Slate;
         switch(state) {
-            case "TRACKING": label="Mengikuti"; color=Color.FromArgb(0,116,80); break;
-            case "DEGRADED": label="Sinyal lemah"; color=Color.FromArgb(151,83,2); break;
-            case "HOLD": label="Menunggu"; color=Color.FromArgb(151,83,2); break;
-            case "LOST": label="Target hilang"; color=Color.FromArgb(186,38,56); break;
+            case "TRACKING": label="Mengikuti target"; color=Green; break;
+            case "DEGRADED": label="Sinyal lemah"; color=Amber; break;
+            case "HOLD": label="Menunggu"; color=Amber; break;
+            case "LOST": label="Target hilang"; color=Danger; break;
         }
+        string newTrack=label+" · "+state;
+        bool trackChanged=tracking.Text!=newTrack||tracking.ForeColor!=color;
         tracking.ForeColor=color;
-        tracking.Text=label+" · "+state;
-        match.Text=state=="TRACKING"||state=="DEGRADED"||state=="HOLD"||tr.Confirming?
-            "Cocok "+Math.Round(tr.Score*100)+"/100"+(state=="DEGRADED"?" · "+tr.PartsAgreed+"/3":""):"";
-        bool hasScore=match.Text.Length>0;
-        if(analysis.Visible==hasScore && shell.Visible) shell.Invalidate(new Rectangle(0,connection.Top-4,shell.Width,64));
-        analysis.Visible=!hasScore;
-        match.Visible=hasScore;
+        tracking.Text=newTrack;
+        if(demoMode) {
+            obs.PillTitle="Demo offline";obs.PillShort="Demo";obs.PillSub=Binding.Scene;obs.PillTone="purple";
+        } else if(linked) {
+            obs.PillTitle="OBS Terhubung";obs.PillShort="OBS";obs.PillSub=Binding.Scene;obs.PillTone="green";
+        } else if(socket!=null) {
+            obs.PillTitle="Menghubungkan…";obs.PillShort="…";obs.PillSub=Binding.Scene;obs.PillTone="gray";
+        } else {
+            obs.PillTitle="Tidak terhubung";obs.PillShort="Off";obs.PillSub=Binding.Scene;obs.PillTone="gray";
+        }
+        obs.AccessibleName="Koneksi OBS: "+obs.PillTitle;
+        obs.Invalidate();
+        sceneRow.Text=linked?("Scene "+Binding.Scene+" · "+(camera.Text=="Otomatis"?"Kamera Utama":camera.Text)):"Scene CunTrack - Frame · Demo offline";
         string note=external!=""?external:tr.Info;
-        if(state=="LOST" || state=="HOLD") {
+        if(state=="LOST"||state=="HOLD") {
             if(tr.RequiresSelection)note="Ada dua target mirip. Pilih ulang lewat Kunci pilihan.";
             else if(tr.Confirming)note=tr.Info;
             else if(state=="LOST")note="Mencari target yang sama. Pilih manual lewat Kunci pilihan.";
-        }
-        else if(selecting && external.StartsWith("Gambar dijeda")) note="Klik Kunci pilihan untuk mengikuti atau Tahan untuk membatalkan.";
+        } else if(selecting && external.StartsWith("Gambar dijeda")) note="Klik Kunci pilihan untuk mengikuti atau Tahan untuk membatalkan.";
         else if(demoMode && (external.StartsWith("Simulasi") || (external=="" && state=="PAUSED")))
             note="Tarik kotak di kepala dan dada figur hijau, lalu klik Kunci pilihan.";
         else if(state=="TRACKING" && (note=="Mengikuti target pilihan." || note=="Target terkunci." || note.StartsWith("Contoh sintetis")))
             note=tr.View.Z>1.001?"Garis putih putus-putus menandai bingkai tayang.":"Mengikuti target pilihan.";
         if(note!=lastNote) {
             lastNote=note;
-            status.Text=note;
-            tips.SetToolTip(status,note);
+            if(selecting||state=="HOLD"||state=="LOST"||state=="DEGRADED"||external!=""||(demoMode&&state=="PAUSED"))
+                pane.StatusNote=note;
+            else
+                pane.StatusNote="";
+            pane.AccessibleDescription=note;
+            pane.Invalidate();
         }
-        status.ForeColor=state=="LOST"?color:Slate;
-        footer.Text="Gerak: "+MotionRate+" Hz";
+        if(demoMode) {
+            pane.StatusText=currentTier=="basic"?(state=="PAUSED"?"Siap memilih target":label):"";
+            pane.StatusDotColor=state=="PAUSED"?Color.FromArgb(160,154,190):color;
+        } else {
+            pane.StatusText=currentTier=="basic"?label:"";
+            pane.StatusDotColor=color;
+        }
+        netNote.Text=external!=""?external:tr.Info;
+        if(trackChanged) {
+            if(statusRowRect.Width>0)shell.Invalidate(new Rectangle(statusRowRect.Left-2,statusRowRect.Top-2,statusRowRect.Width+4,statusRowRect.Height+4));
+            pane.Invalidate();
+        }
+    }
+
+    void LayoutHeader(int w,bool narrow) {
+        bool compact=w<900;
+        headerRect=new Rectangle(0,0,w,56);
+        logoRect=compact?new Rectangle(10,14,28,28):new Rectangle(16,12,32,32);
+        SetFont(title,compact?14f:15f,2);SetFont(subtitle,10.5f,0);
+        title.SetBounds(compact?44:58,compact?15:8,compact?76:150,compact?22:20);
+        subtitle.Visible=!compact;subtitle.SetBounds(58,28,170,16);
+        float segFont=compact?10f:12f;
+        int icon=compact?10:14,padX=compact?4:11,gap=compact?2:6;
+        SetFont(tierBasic,segFont,1);SetFont(tierAdvanced,segFont,1);SetFont(tierExpert,segFont,1);
+        int w1=Measure("Dasar",tierBasic.Font)+icon+gap+padX*2;
+        int w2=Measure("Lanjutan",tierAdvanced.Font)+icon+gap+padX*2;
+        int w3=Measure("Ahli",tierExpert.Font)+icon+gap+padX*2;
+        int segPad=3,segGap=compact?1:2;
+        int segW=w1+w2+w3+segGap*2+segPad*2;
+        int bh=compact?26:28;
+        int segH=bh+segPad*2;
+        SetFont(obs,11.5f,1);
+        int pillW=compact?68:224,pillH=compact?28:32,gearW=compact?28:32,winW=compact?24:28,winH=compact?24:28;
+        int padR=compact?10:16,gapR=compact?4:6;
+        int closeX=w-padR-winW,maxX=closeX-1-winW,minX=maxX-1-winW;
+        int gearX=minX-4-gearW,pillX=gearX-gapR-pillW;
+        int middleStart=(compact?44:58)+(compact?76:150)+(compact?10:16);
+        int segX=middleStart+Math.Max(0,(pillX-middleStart-segW)/2);
+        if(segX<middleStart)segX=middleStart;
+        if(segX+segW>pillX-2)segX=Math.Max(middleStart,pillX-2-segW);
+        segContainerRect=new Rectangle(segX,(56-segH)/2,segW,segH);
+        int sx=segX+segPad,sy=segContainerRect.Y+segPad;
+        tierBasic.GlyphPx=icon;tierAdvanced.GlyphPx=icon;tierExpert.GlyphPx=icon;
+        tierBasic.SetBounds(sx,sy,w1,bh);
+        tierAdvanced.SetBounds(sx+w1+segGap,sy,w2,bh);
+        tierExpert.SetBounds(sx+w1+segGap+w2+segGap,sy,w3,bh);
+        obs.SetBounds(pillX,(56-pillH)/2,pillW,pillH);
+        settings.IconOnly=true;settings.GlyphPx=compact?16:17;SetFont(settings,12,1);
+        settings.SetBounds(gearX,(56-gearW)/2,gearW,gearW);
+        minimize.IconOnly=true;minimize.GlyphPx=14;SetFont(minimize,12,1);
+        minimize.SetBounds(minX,(56-winH)/2,winW,winH);
+        maximize.IconOnly=true;maximize.GlyphPx=14;SetFont(maximize,12,1);
+        maximize.SetBounds(maxX,(56-winH)/2,winW,winH);
+        closeButton.IconOnly=true;closeButton.GlyphPx=14;SetFont(closeButton,12,1);
+        closeButton.SetBounds(closeX,(56-winH)/2,winW,winH);
+    }
+    void LayoutBasicDock(Rectangle r,bool narrow) {
+        dockPanel.Bounds=r;
+        int padL=narrow?12:14,padR=narrow?12:14;
+        bool single=r.Width>=700;
+        float btnPx=single?(narrow?12.5f:13.5f):(narrow?11.5f:12.5f);
+        int glyph=single?17:16,bh=single?46:42;
+        int row1Y=single?(r.Height-bh)/2:10;
+        int padPrimary=single?18:12,padSec=single?14:10;
+        int wStart=ButtonWidth(start,btnPx,glyph,padPrimary);
+        int wPause=ButtonWidth(pause,btnPx,glyph,padSec);
+        int wWide=ButtonWidth(wide,btnPx,glyph,padSec);
+        int gap=single?8:6,x=padL;
+        SetButton(start,x,row1Y,wStart,bh,btnPx,glyph,padPrimary,true);x+=wStart+gap;
+        SetButton(pause,x,row1Y,wPause,bh,btnPx,glyph,padSec,false);x+=wPause+gap;
+        SetButton(wide,x,row1Y,wWide,bh,btnPx,glyph,padSec,false);x+=wWide+gap;
+        float keepPx=narrow?11.5f:12.5f;
+        SetFont(keepSize,keepPx,1);
+        int keepW=36+8+Measure(keepSize.Text,keepSize.Font)+6;
+        int keepH=single?36:32;
+        int keepY=single?(r.Height-keepH)/2:r.Height-keepH-10;
+        keepSize.SetBounds(r.Width-padR-keepW,keepY,keepW,keepH);
+        if(single) {
+            int zoomGroupX=x+8;
+            SetFont(zoomLabel,12f,1);
+            int zlW=Measure(zoomLabel.Text,zoomLabel.Font)+2;
+            SetFont(zoomText,12f,2);
+            int zvW=Math.Max(44,Measure(zoomText.Text,zoomText.Font)+16);
+            int zoomH=26,zoomY=(r.Height-zoomH)/2;
+            int groupRight=keepSize.Left-12;
+            int sliderW=groupRight-zoomGroupX-zlW-8-zvW-8;
+            if(sliderW<34)sliderW=34;
+            zoomLabel.SetBounds(zoomGroupX,row1Y+(bh-18)/2,zlW,18);
+            zoom.SetBounds(zoomLabel.Right+8,row1Y+(bh-22)/2,sliderW,22);
+            zoomText.SetBounds(zoom.Right+8,zoomY,zvW,zoomH);
+            dockDividerRect=new Rectangle(zoomGroupX-8,row1Y+6,1,bh-12);
+        } else {
+            int row2Y=62,row2H=32;
+            SetFont(zoomLabel,11.5f,1);
+            int zlW=Measure(zoomLabel.Text,zoomLabel.Font)+2;
+            SetFont(zoomText,11.5f,2);
+            int zvW=Math.Max(44,Measure(zoomText.Text,zoomText.Font)+16);
+            int zoomTextX=keepSize.Left-12-zvW;
+            zoomLabel.SetBounds(padL,row2Y+(row2H-18)/2,zlW,18);
+            int sliderX=zoomLabel.Right+6;
+            int sliderW=zoomTextX-6-sliderX;
+            if(sliderW<40)sliderW=40;
+            zoom.SetBounds(sliderX,row2Y+(row2H-22)/2,sliderW,22);
+            zoomText.SetBounds(zoomTextX,row2Y+(row2H-24)/2,zvW,24);
+            dockDividerRect=Rectangle.Empty;
+        }
+    }
+    void LayoutCompactDock(Rectangle r,bool single,bool narrow) {
+        dockPanel.Bounds=r;
+        int padL=narrow?10:12,padR=narrow?10:12;
+        float btnPx=single?12.5f:11.5f;
+        int glyph=single?15:14,bh=single?42:36;
+        int padPrimary=single?14:11,padSec=single?10:9;
+        int wStart=ButtonWidth(start,btnPx,glyph,padPrimary);
+        int wPause=ButtonWidth(pause,btnPx,glyph,padSec);
+        int wWide=ButtonWidth(wide,btnPx,glyph,padSec);
+        int gap=single?8:6,row1Y=single?(r.Height-bh)/2:8,x=padL;
+        SetButton(start,x,row1Y,wStart,bh,btnPx,glyph,padPrimary,true);x+=wStart+gap;
+        SetButton(pause,x,row1Y,wPause,bh,btnPx,glyph,padSec,false);x+=wPause+gap;
+        SetButton(wide,x,row1Y,wWide,bh,btnPx,glyph,padSec,false);x+=wWide+gap;
+        SetFont(zoomLabel,single?11.5f:11f,1);
+        int zlW=Measure(zoomLabel.Text,zoomLabel.Font)+2;
+        SetFont(zoomText,single?11.5f:11f,2);
+        int zvW=Math.Max(42,Measure(zoomText.Text,zoomText.Font)+14);
+        int zoomH=single?24:22;
+        int zx,zy,sliderW,right=r.Width-padR;
+        if(single) {
+            zx=x+2;zy=row1Y+(bh-zoomH)/2;
+            sliderW=right-zx-zlW-6-zvW-6;
+            if(sliderW>140)sliderW=140;
+            if(sliderW<36)sliderW=36;
+        } else {
+            zx=padL;zy=r.Height-zoomH-8;
+            sliderW=right-zx-zlW-6-zvW-6;
+            if(sliderW>190)sliderW=190;
+            if(sliderW<36)sliderW=36;
+        }
+        zoomLabel.SetBounds(zx,zy+(zoomH-18)/2,zlW,18);
+        zoom.SetBounds(zoomLabel.Right+6,zy+(zoomH-22)/2,sliderW,22);
+        zoomText.SetBounds(zoom.Right+6,zy,zvW,zoomH);
+        dockDividerRect=Rectangle.Empty;
+    }
+    void LayoutStatusRow(Rectangle r,bool narrow) {
+        statusRowRect=r;
+        SetFont(tracking,narrow?11.5f:12.5f,1);
+        tracking.SetBounds(r.Left+16,r.Top+(r.Height-20)/2,Math.Min(Measure("Mengikuti target · TRACKING",tracking.Font)+8,r.Width-24),20);
+        SetFont(sceneRow,narrow?11f:11.5f,0);
+        if(sceneRow.Visible) {
+            int sw=Math.Min(Measure("Scene CunTrack - Frame · Kamera Utama",sceneRow.Font)+4,r.Width-tracking.Width-30);
+            if(sw<0)sw=0;
+            sceneRow.SetBounds(r.Right-sw-4,r.Top+(r.Height-18)/2,sw,18);
+        }
+    }
+
+    Font MonoFont(float px) {
+        if(px<9f)px=9f;
+        string key="mono/"+px.ToString("0.##",Inv);
+        Font f;
+        if(!typefaces.TryGetValue(key,out f)){f=new Font("Consolas",px,GraphicsUnit.Pixel);typefaces.Add(key,f);}
+        return f;
+    }
+    void LayoutTierPanel(Rectangle r,bool narrow) {
+        tierPanel.Bounds=r;
+        int pad=narrow?12:15;
+        int innerW=r.Width-2*pad;
+        tierRules.Clear();
+        tierIconRect=Rectangle.Empty;sceneIconRect=Rectangle.Empty;segTrackRect=Rectangle.Empty;logRect=Rectangle.Empty;
+        if(currentTier=="advanced") {
+            SetFont(advTitle,narrow?12.5f:16f,2);SetFont(advSub,narrow?9.5f:11.5f,0);
+            advTitle.SetBounds(pad,12,innerW-36,22);
+            advSub.SetBounds(pad,34,innerW-36,16);
+            tierIconRect=new Rectangle(r.Width-pad-30,12,30,30);
+            tierRules.Add(new Rectangle(pad,60,innerW,1));
+            SetFont(advGroupTracking,10.5f,2);SetFont(advGroupAuto,10.5f,2);SetFont(advGroupScene,10.5f,2);
+            advGroupTracking.SetBounds(pad,72,innerW,16);
+            SetFont(sensitivityLabel,narrow?10f:12f,1);
+            SetFont(sensitivityValue,narrow?10f:10.5f,2);
+            int svW=Math.Min(innerW-62,Math.Max(68,Measure(sensitivityValue.Text,sensitivityValue.Font)+(narrow?10:12)));
+            sensitivityLabel.SetBounds(pad,94,innerW-svW-4,18);
+            sensitivityValue.SetBounds(pad+innerW-svW,91,svW,24);
+            sensitivity.SetBounds(pad,116,innerW,22);
+            SetFont(motionLabel,narrow?10f:12.5f,1);
+            SetFont(motionValue,narrow?10f:11.5f,2);
+            int mvW=Math.Max(46,Measure(motionValue.Text,motionValue.Font)+16);
+            motionLabel.SetBounds(pad,148,innerW-mvW-4,18);
+            motionValue.SetBounds(pad+innerW-mvW,145,mvW,24);
+            motionRate.SetBounds(pad,170,innerW,22);
+            tierRules.Add(new Rectangle(pad,204,innerW,1));
+            advGroupAuto.SetBounds(pad,216,innerW,16);
+            SetFont(autoZoomLabel,narrow?11f:12.5f,1);
+            autoZoomLabel.SetBounds(pad,238,innerW,18);
+            segTrackRect=new Rectangle(pad,262,innerW,34);
+            int segPad=3,segGap=2;
+            int bw=(innerW-segPad*2-segGap*2)/3;
+            SetFont(autoZoom150,narrow?10.5f:11.5f,1);SetFont(autoZoom175,narrow?10.5f:11.5f,1);SetFont(autoZoom200,narrow?10.5f:11.5f,1);
+            autoZoom150.SetBounds(pad+segPad,265,bw,28);
+            autoZoom175.SetBounds(autoZoom150.Right+segGap,265,bw,28);
+            autoZoom200.SetBounds(autoZoom175.Right+segGap,265,innerW-segPad*2-segGap*2-bw*2,28);
+            SetFont(keepSize,narrow?11f:12.5f,1);
+            keepSize.SetBounds(pad,302,innerW,narrow?40:38);
+            tierRules.Add(new Rectangle(pad,352,innerW,1));
+            advGroupScene.SetBounds(pad,364,innerW,16);
+            SetFont(sceneTitle,11f,1);SetFont(sceneSub,narrow?10.5f:11f,0);
+            if(narrow) {
+                sceneTitle.SetBounds(pad,386,innerW,18);
+                sceneSub.SetBounds(pad,406,innerW,28);
+            } else {
+                sceneIconRect=new Rectangle(pad,388,26,26);
+                sceneTitle.SetBounds(pad+34,386,innerW-34,18);
+                sceneSub.SetBounds(pad+34,404,innerW-34,20);
+            }
+            SetFont(advFoot,narrow?10f:11f,0);
+            advFoot.SetBounds(pad,r.Height-26,innerW,16);
+            SyncAutoZoomButtons();
+        } else {
+            bool tight=narrow||innerW<175;
+            if(tight) {
+                SetFont(expTitle,13f,2);SetFont(diagLive,9f,2);expSub.Visible=false;
+                expTitle.SetBounds(pad,12,innerW,20);
+                diagLive.SetBounds(r.Width-pad-74,34,74,24);
+            } else {
+                SetFont(expTitle,15f,2);SetFont(expSub,11.5f,0);SetFont(diagLive,10.5f,2);expSub.Visible=true;
+                diagLive.SetBounds(r.Width-pad-84,10,84,24);
+                expTitle.SetBounds(pad,12,innerW-84-6,22);
+                expSub.SetBounds(pad,34,innerW,16);
+            }
+            tierRules.Add(new Rectangle(pad,60,innerW,1));
+            int kvTop=tight?68:72,rowH=tight?18:19,capW=tight?52:62;
+            int valW=innerW-capW-4;
+            Label[] caps={diagCocokCap,diagAltCap,diagStateCap,diagBagianCap,diagBoxCap,diagViewCap,diagGoalCap};
+            Label[] vals={diagCocok,diagAlt,diagState,diagBagian,diagBox,diagView,diagGoal};
+            for(int i=0;i<caps.Length;i++) {
+                SetFont(caps[i],tight?10f:12f,0);
+                SetFont(vals[i],tight?10f:12f,1);
+                if(vals[i]==diagBox||vals[i]==diagView||vals[i]==diagGoal)vals[i].Font=MonoFont(tight?9.2f:11f);
+                caps[i].SetBounds(pad,kvTop+i*rowH,capW,rowH);
+                vals[i].SetBounds(pad+capW+4,kvTop+i*rowH,valW,rowH);
+            }
+            int kvBottom=kvTop+caps.Length*rowH;
+            int rule2=kvBottom+6;
+            tierRules.Add(new Rectangle(pad,rule2,innerW,1));
+            int logHeadY=rule2+8;
+            SetFont(logHead,tight?9.5f:10.5f,2);SetFont(logReadOnly,tight?9f:10f,0);
+            int roW=tight?44:58;
+            logHead.SetBounds(pad,logHeadY,innerW-roW,16);
+            logReadOnly.SetBounds(pad+innerW-roW,logHeadY,roW,16);
+            int logY=logHeadY+20;
+            int logH=expertExpanded?46:112;
+            logRect=new Rectangle(pad,logY,innerW,logH);
+            debugLog.SetBounds(pad+7,logY+6,Math.Max(20,innerW-14),logH-12);
+            int restoreY;
+            if(expertExpanded) {
+                int y=logY+logH+8;
+                SetFont(expDetailLabel,tight?10.5f:12f,1);
+                expDetailLabel.SetBounds(pad,y,innerW,16);
+                SetFont(detail,tight?10.5f:11.5f,0);
+                detail.SetBounds(pad,y+18,innerW,26);
+                SetFont(keepSize,tight?11f:12f,1);
+                keepSize.SetBounds(pad,y+50,innerW,tight?38:36);
+                restoreY=keepSize.Bottom+8;
+            } else {
+                restoreY=logY+logH+10;
+            }
+            SetFont(restore,tight?11.5f:12.5f,1);
+            restore.SetBounds(pad,restoreY,innerW,38);
+            int expandY=restoreY+38+10;
+            SetFont(expertExpand,tight?11f:12f,1);
+            expertExpand.SetBounds(pad,expandY,innerW,30);
+            expertExpand.Expanded=expertExpanded;
+            tierRules.Add(new Rectangle(pad,expandY-4,innerW,1));
+        }
+    }
+
+    void LayoutDrawer(Rectangle r,bool narrow) {
+        Panel panel=drawer;
+        if(panel==null)return;
+        panel.Bounds=r;
+        if(panel==options)optionsRect=r;else networkRect=r;
+        int pad=narrow?12:16;
+        int W=r.Width,H=r.Height,innerW=W-2*pad;
+        bool compact=H<430;
+        drawerRules.Clear();drawerFields.Clear();
+        if(panel==options) {
+            optIconRect=new Rectangle(W-pad-30,12,30,30);
+            SetFont(optTitle,narrow?15f:16f,2);SetFont(optSub,11f,0);
+            optTitle.SetBounds(pad,12,innerW-36,22);
+            optSub.Visible=!narrow;
+            if(!narrow)optSub.SetBounds(pad,34,innerW-36,16);
+            int y=narrow?40:56;
+            drawerRules.Add(new Rectangle(pad,y,innerW,1));
+            y+=compact?8:12;
+            SetFont(holdLabel,12.5f,1);
+            holdLabel.SetBounds(pad,y,innerW,18);
+            int fieldY=y+20,numW=72,numH=30,holdFieldW=numW+16;
+            int sliderW=innerW-holdFieldW-8;
+            holdSlider.SetBounds(pad,fieldY,sliderW,26);
+            drawerFields.Add(new Rectangle(pad+sliderW+8,fieldY,holdFieldW,numH));
+            hold.SetBounds(pad+sliderW+16,fieldY+5,numW,numH-10);
+            SetFont(hold,12,0);
+            y+=56;
+            SetFont(detailLabel,12.5f,1);
+            detailLabel.SetBounds(pad,y,innerW,18);
+            int detailY=y+20;
+            drawerFields.Add(new Rectangle(pad,detailY,innerW,34));
+            detail.SetBounds(pad+8,detailY+7,innerW-16,22);
+            SetFont(detail,12,0);
+            y+=60;
+            int toggleH=compact?30:36;
+            SetFont(autoStart,compact?11.5f:12.5f,1);SetFont(autoUpdate,compact?11.5f:12.5f,1);
+            autoStart.SetBounds(pad,y,innerW,toggleH);y+=toggleH+(compact?2:4);
+            autoUpdate.SetBounds(pad,y,innerW,toggleH);y+=toggleH+(compact?4:8);
+            int btnH=compact?32:38;
+            SetFont(checkUpdate,compact?11.5f:12.5f,1);
+            checkUpdate.SetBounds(pad,y,innerW,btnH);y+=btnH+(compact?4:8);
+            SetFont(updateStatus,compact?10.5f:11.5f,0);
+            updateStatus.SetBounds(pad,y,innerW,compact?24:28);y+=compact?26:32;
+            SetFont(updateAction,compact?11.5f:12.5f,1);SetFont(cancelUpdate,compact?11.5f:12.5f,1);
+            int actW=Math.Max(110,innerW-90);
+            updateAction.SetBounds(pad,y,actW,btnH);
+            cancelUpdate.SetBounds(pad+actW+8,y,Math.Max(60,innerW-actW-8),btnH);
+            y+=btnH+(compact?4:8);
+            SetFont(about,compact?11.5f:12.5f,1);
+            about.SetBounds(pad,y,innerW,compact?30:34);
+            SetFont(optInfo,10f,0);
+            optInfo.SetBounds(pad,H-24,innerW,16);
+        } else {
+            netIconRect=new Rectangle(W-pad-30,12,30,30);
+            SetFont(netTitle,narrow?15f:16f,2);SetFont(netSub,11f,0);
+            netTitle.SetBounds(pad,12,innerW-36,22);
+            netSub.Visible=!narrow;
+            if(!narrow)netSub.SetBounds(pad,34,innerW-36,16);
+            int y=narrow?40:56;
+            drawerRules.Add(new Rectangle(pad,y,innerW,1));
+            y+=compact?8:12;
+            SetFont(portLabel,12.5f,1);SetFont(pwdLabel,12.5f,1);SetFont(sourceLabel,12.5f,1);
+            portLabel.SetBounds(pad,y,innerW,18);
+            int fy=y+20;
+            drawerFields.Add(new Rectangle(pad,fy,innerW,34));
+            port.SetBounds(pad+8,fy+6,innerW-16,22);SetFont(port,12,0);
+            y+=compact?56:58;
+            pwdLabel.SetBounds(pad,y,innerW,18);
+            fy=y+20;
+            drawerFields.Add(new Rectangle(pad,fy,innerW,34));
+            pwd.SetBounds(pad+8,fy+7,innerW-16,22);SetFont(pwd,12,0);
+            y+=compact?56:58;
+            sourceLabel.SetBounds(pad,y,innerW,18);
+            fy=y+20;
+            drawerFields.Add(new Rectangle(pad,fy,innerW,32));
+            camera.SetBounds(pad+8,fy+6,innerW-16,22);SetFont(camera,12,0);
+            y+=compact?56:58;
+            int btnH=compact?34:38;
+            SetFont(demo,compact?11.5f:12.5f,1);SetFont(disconnect,compact?11.5f:12.5f,1);SetFont(connect,compact?11.5f:12.5f,1);
+            int dw=ButtonWidth(demo,compact?11.5f:12.5f,14,8);
+            int pw=ButtonWidth(disconnect,compact?11.5f:12.5f,14,8);
+            int needConnect=ButtonWidth(connect,compact?11.5f:12.5f,14,10);
+            int cw=Math.Max(needConnect,innerW-dw-pw-16);
+            demo.SetBounds(pad,y,dw,btnH);
+            disconnect.SetBounds(demo.Right+8,y,pw,btnH);
+            connect.SetBounds(disconnect.Right+8,y,cw,btnH);
+            y+=btnH+8;
+            SetFont(netNote,compact?10.5f:11.5f,0);
+            netNote.SetBounds(pad,y,innerW,Math.Max(30,H-y-pad));
+        }
+    }
+    void LayoutBasic(int w,int h,bool narrow) {
+        int pad=w>=860?40:12;
+        int availW=w-pad*2,maxW=Math.Min(availW,1100),bodyH=h-56;
+        bool single=maxW>=700;
+        int dockH=single?78:108;
+        int vMargin=w>=860?40:24;
+        int maxPreviewH=bodyH-vMargin-12-dockH;
+        if(maxPreviewH<120)maxPreviewH=Math.Max(120,bodyH-12-dockH-8);
+        int previewW=Math.Min(maxW,(int)Math.Floor(maxPreviewH*16.0/9.0));
+        if(previewW<220)previewW=220;
+        int previewH=(int)Math.Round(previewW*9.0/16.0);
+        if(previewH>maxPreviewH)previewH=maxPreviewH;
+        int totalH=previewH+12+dockH;
+        int top=56+Math.Max(0,(bodyH-totalH)/2);
+        int left=(w-previewW)/2;
+        previewRect=new Rectangle(left,top,previewW,previewH);
+        dockRect=new Rectangle(left,top+previewH+12,previewW,dockH);
+        pane.Bounds=previewRect;ClipCorners(pane,previewW>=700?22:16);
+        pane.Visible=true;dockPanel.Visible=true;tierPanel.Visible=false;
+        options.Visible=false;network.Visible=false;
+        tracking.Visible=false;sceneRow.Visible=false;statusRowRect=Rectangle.Empty;
+        LayoutBasicDock(dockRect,narrow);
+    }
+    void LayoutInspector(int w,int h,bool narrow) {
+        int pad=w>=860?20:12;
+        int gap=w>=860?16:(w>=760?12:10);
+        int availW=w-pad*2;
+        int panelW=Math.Max(168,Math.Min(212,(int)Math.Round(w*0.235)));
+        if(availW-panelW-gap<260)panelW=Math.Max(150,availW-gap-260);
+        int mainW=availW-panelW-gap,bodyH=h-56;
+        int gapV=narrow?8:10,statusH=narrow?22:26;
+        bool single=mainW>=500;
+        int dockH=single?66:90;
+        int vMargin=w>=860?40:24;
+        int maxPreviewH=bodyH-vMargin-gapV*2-statusH-dockH;
+        if(maxPreviewH<100)maxPreviewH=Math.Max(80,bodyH-gapV*2-statusH-dockH-8);
+        int previewW=Math.Min(mainW,(int)Math.Floor(maxPreviewH*16.0/9.0));
+        if(previewW<180)previewW=Math.Max(120,mainW);
+        int previewH=(int)Math.Round(previewW*9.0/16.0);
+        if(previewH>maxPreviewH)previewH=maxPreviewH;
+        int mainH=previewH+gapV+statusH+gapV+dockH;
+        int panelMin=(currentTier=="expert"&&expertExpanded)?500:470;
+        int panelH=Math.Max(mainH,panelMin);
+        int maxPanelH=bodyH-vMargin;
+        if(panelH>maxPanelH)panelH=Math.Max(mainH,maxPanelH);
+        int contentH=Math.Max(mainH,panelH);
+        int top=56+Math.Max(0,(bodyH-contentH)/2);
+        int left=(w-(previewW+gap+panelW))/2;
+        previewRect=new Rectangle(left,top,previewW,previewH);
+        statusRowRect=new Rectangle(left,top+previewH+gapV,previewW,statusH);
+        dockRect=new Rectangle(left,top+previewH+gapV+statusH+gapV,previewW,dockH);
+        panelRect=new Rectangle(left+previewW+gap,top,panelW,panelH);
+        pane.Bounds=previewRect;ClipCorners(pane,previewW>=500?20:16);
+        pane.Visible=true;dockPanel.Visible=true;tierPanel.Visible=true;options.Visible=false;network.Visible=false;
+        tracking.Visible=true;sceneRow.Visible=w>=760;
+        LayoutStatusRow(statusRowRect,narrow);
+        LayoutCompactDock(dockRect,single,narrow);
+        LayoutTierPanel(panelRect,narrow);
+    }
+    void LayoutDrawerMode(int w,int h,bool narrow,bool side) {
+        int bodyH=h-56;
+        if(side) {
+            int pad=w>=860?20:16;
+            int gap=w>=860?16:12;
+            int availW=w-pad*2;
+            int drawerW=Math.Max(300,Math.Min(360,(int)Math.Round(w*0.38)));
+            if(availW-drawerW-gap<300)drawerW=Math.Max(280,availW-gap-300);
+            int mainW=availW-drawerW-gap;
+            int gapV=narrow?8:10,statusH=narrow?22:26;
+            bool compactSingle=mainW>=500;
+            int dockH=currentTier=="basic"?(mainW>=700?78:108):(compactSingle?66:90);
+            int vMargin=w>=860?40:24;
+            int extra=currentTier=="basic"?0:gapV*2+statusH;
+            int maxPreviewH=bodyH-vMargin-12-dockH-extra;
+            if(maxPreviewH<100)maxPreviewH=Math.Max(80,bodyH-12-dockH-extra-8);
+            int previewW=Math.Min(mainW,(int)Math.Floor(maxPreviewH*16.0/9.0));
+            int previewH=(int)Math.Round(previewW*9.0/16.0);
+            if(previewH>maxPreviewH)previewH=maxPreviewH;
+            int mainH=previewH+(currentTier=="basic"?12:gapV*2+statusH)+dockH;
+            int drawerH=Math.Max(mainH,470);
+            int maxH=bodyH-vMargin;
+            if(drawerH>maxH)drawerH=Math.Max(mainH,maxH);
+            int contentH=Math.Max(mainH,drawerH);
+            int top=56+Math.Max(0,(bodyH-contentH)/2);
+            int left=(w-(previewW+gap+drawerW))/2;
+            previewRect=new Rectangle(left,top,previewW,previewH);
+            pane.Bounds=previewRect;ClipCorners(pane,previewW>=500?20:16);
+            pane.Visible=true;dockPanel.Visible=true;tierPanel.Visible=false;
+            if(currentTier=="basic") {
+                statusRowRect=Rectangle.Empty;tracking.Visible=false;sceneRow.Visible=false;
+                dockRect=new Rectangle(left,top+previewH+12,previewW,dockH);
+                LayoutBasicDock(dockRect,narrow);
+            } else {
+                statusRowRect=new Rectangle(left,top+previewH+gapV,previewW,statusH);
+                tracking.Visible=true;sceneRow.Visible=w>=760;
+                LayoutStatusRow(statusRowRect,narrow);
+                dockRect=new Rectangle(left,top+previewH+gapV+statusH+gapV,previewW,dockH);
+                LayoutCompactDock(dockRect,compactSingle,narrow);
+            }
+            Rectangle dr=new Rectangle(left+previewW+gap,top,drawerW,drawerH);
+            LayoutDrawer(dr,narrow);
+        } else {
+            int pad=12,availW=w-pad*2;
+            int dockH=currentTier=="basic"?108:90;
+            int drawerH=bodyH-pad*2-8-dockH;
+            if(drawerH<240)drawerH=Math.Max(200,bodyH-pad*2-8-dockH);
+            Rectangle dr=new Rectangle(pad,56+pad,availW,drawerH);
+            LayoutDrawer(dr,narrow);
+            dockRect=new Rectangle(pad,dr.Bottom+8,availW,dockH);
+            pane.Visible=false;tierPanel.Visible=false;tracking.Visible=false;sceneRow.Visible=false;statusRowRect=Rectangle.Empty;
+            dockPanel.Visible=true;
+            if(currentTier=="basic")LayoutBasicDock(dockRect,narrow);
+            else LayoutCompactDock(dockRect,false,narrow);
+        }
+    }
+    void ArrangeStudio() {
+        int w=shell.ClientSize.Width,h=shell.ClientSize.Height;
+        if(w<460||h<480||title==null)return;
+        narrowLayout=w<760;
+        shell.SuspendLayout();
+        try {
+            LayoutHeader(w,narrowLayout);
+            bool side=w>=760;
+            UpdateTierControlAvailability();
+            if(drawer==null) {
+                if(currentTier=="basic")LayoutBasic(w,h,narrowLayout);
+                else LayoutInspector(w,h,narrowLayout);
+            } else LayoutDrawerMode(w,h,narrowLayout,side);
+            if(!pane.Visible){tracking.Visible=false;sceneRow.Visible=false;}
+            SyncTabStops();
+            if(surface!=null){surface.Dispose();surface=null;}
+            InvalidateSkins();
+            shell.Invalidate(true);
+            foreach(Control p in new Control[]{dockPanel,tierPanel,options,network})if(p.Visible)p.Invalidate(true);
+        } finally {shell.ResumeLayout(false);}
+    }
+    public void ExportStudioShot(string path,string tier,Size size) {
+        timer.Stop();ShowInTaskbar=false;Opacity=0;StartPosition=FormStartPosition.Manual;Location=new Point(-4000,-4000);
+        currentTier=AppSettings.NormalizeTier(tier);expertExpanded=false;drawer=null;
+        ClientSize=size;Show();Application.DoEvents();
+        tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.Value,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize,KeepSizeMaxZoom=AutoZoomMaxValue};
+        int x=135,y=61;
+        using(var b=Demo.Frame(x,y,true,290)){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));for(int i=0;i<16;i++){tr.Tick(new Pixels(b),.125);for(int j=0;j<4;j++)tr.AdvanceMotion(.03125);}pane.SetImage(new Bitmap(b));pane.DemoPose(pane.Pic,x,y,true,290);}
+        demoMode=true;bind=null;external="";selecting=false;tick=0;
+        ApplyTier(false);RefreshUI();ArrangeStudio();ShowStatus();pane.Invalidate();shell.PerformLayout();Application.DoEvents();
+        using(var shot=new Bitmap(shell.Width,shell.Height)){shell.DrawToBitmap(shot,new Rectangle(0,0,shot.Width,shot.Height));shot.Save(path,System.Drawing.Imaging.ImageFormat.Png);}
+        Hide();
+    }
+    void InvalidateSkins() {
+        if(dockSkin!=null){dockSkin.Dispose();dockSkin=null;}
+        if(tierSkin!=null){tierSkin.Dispose();tierSkin=null;}
+        if(optionsSkin!=null){optionsSkin.Dispose();optionsSkin=null;}
+        if(networkSkin!=null){networkSkin.Dispose();networkSkin=null;}
+    }
+
+    static void Tint(Graphics g,Rectangle rect,int radius,Color top,Color end,Color border) {
+        if(rect.Width<=0||rect.Height<=0)return;
+        using(var path=RoundRect(rect,radius))
+        using(var b=new LinearGradientBrush(rect,top,end,90f))
+        using(var p=new Pen(border)) {
+            g.FillPath(b,path);g.DrawPath(p,path);
+        }
+    }
+    static void Halo(Graphics g,float x,float y,float rx,float ry,Color color) {
+        using(var shape=new GraphicsPath()) {
+            shape.AddEllipse(x-rx,y-ry,rx*2,ry*2);
+            using(var glow=new PathGradientBrush(shape)) {
+                glow.CenterColor=color;glow.SurroundColors=new[]{Color.FromArgb(0,color)};
+                g.FillPath(glow,shape);
+            }
+        }
+    }
+    void Symbol(Graphics g,string name,int x,int y,int size,Color ink){StudioButton.DrawGlyph(g,name,x,y,size,ink);}
+    void PaintStudio(object sender,PaintEventArgs e) {
+        if(shell.Width<450||shell.Height<450)return;
+        if(surface==null||surface.Size!=shell.ClientSize) {
+            if(surface!=null)surface.Dispose();
+            surface=new Bitmap(shell.Width,shell.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using(var canvas=Graphics.FromImage(surface))PaintSurface(canvas);
+        }
+        var g=e.Graphics;
+        Rectangle area=Rectangle.Intersect(shell.ClientRectangle,e.ClipRectangle);
+        if(area.Width<=0||area.Height<=0)return;
+        Blit(g,surface);
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        if(tracking.Visible&&statusRowRect.Width>0) {
+            using(var b=new SolidBrush(tracking.ForeColor))g.FillEllipse(b,statusRowRect.Left+4,statusRowRect.Top+(statusRowRect.Height-7)/2,7,7);
+        }
+    }
+    void PaintSurface(Graphics g) {
+        int w=shell.Width,h=shell.Height;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.Clear(Paper);
+        Halo(g,w*0.82f,-h*0.08f,w*0.55f,h*0.42f,Color.FromArgb(120,236,230,255));
+        Halo(g,-w*0.04f,h*1.02f,w*0.50f,h*0.42f,Color.FromArgb(80,233,246,241));
+        using(var hb=new SolidBrush(Color.White))g.FillRectangle(hb,headerRect);
+        using(var line=new Pen(Color.FromArgb(232,230,240)))g.DrawLine(line,0,55,w,55);
+        Tint(g,logoRect,10,Color.FromArgb(124,92,242),Color.FromArgb(84,50,202),Color.FromArgb(108,75,232));
+        using(var p=new Pen(Color.White,Math.Max(1.5f,2f))) {
+            p.LineJoin=LineJoin.Round;
+            var r=logoRect;
+            float l=r.Left+r.Width*0.26f,rr=r.Right-r.Width*0.26f,t=r.Top+r.Height*0.26f,b=r.Bottom-r.Height*0.26f;
+            float c=r.Width*0.12f;
+            g.DrawLines(p,new[]{new PointF(l,t+c),new PointF(l,t),new PointF(l+c,t)});
+            g.DrawLines(p,new[]{new PointF(rr-c,t),new PointF(rr,t),new PointF(rr,t+c)});
+            g.DrawLines(p,new[]{new PointF(rr,b-c),new PointF(rr,b),new PointF(rr-c,b)});
+            g.DrawLines(p,new[]{new PointF(l+c,b),new PointF(l,b),new PointF(l,b-c)});
+            using(var b2=new SolidBrush(Color.White))g.FillEllipse(b2,r.Left+r.Width*0.38f,r.Top+r.Height*0.38f,r.Width*0.24f,r.Height*0.24f);
+        }
+        if(segContainerRect.Width>0)Tint(g,segContainerRect,12,Color.FromArgb(238,236,246),Color.FromArgb(238,236,246),Color.FromArgb(226,223,238));
+        Shadow(g,previewRect,22);Shadow(g,dockRect,18);Shadow(g,panelRect,20);
+        if(options.Visible)Shadow(g,optionsRect,20);
+        if(network.Visible)Shadow(g,networkRect,20);
+    }
+    static void Shadow(Graphics g,Rectangle r,int radius) {
+        if(r.Width<=0||r.Height<=0)return;
+        for(int i=5;i>=1;i--) {
+            int a=4+(6-i);
+            var rr=new Rectangle(r.X-i,r.Y-i+3,r.Width+i*2,r.Height+i*2);
+            using(var path=StudioButton.Round(rr,radius+i))
+            using(var b=new SolidBrush(Color.FromArgb(a,32,24,78)))g.FillPath(b,path);
+        }
+    }
+    static Rectangle Blit(Graphics g,Bitmap image) {
+        Rectangle bounds=Rectangle.Intersect(new Rectangle(Point.Empty,image.Size),Rectangle.Ceiling(g.VisibleClipBounds));
+        if(bounds.Width>0&&bounds.Height>0) {
+            var mode=g.CompositingMode;
+            g.CompositingMode=CompositingMode.SourceCopy;
+            g.DrawImageUnscaled(image,0,0);
+            g.CompositingMode=mode;
+        }
+        return bounds;
+    }
+    void PaintCard(object sender,PaintEventArgs e) {
+        Panel panel=(Panel)sender;
+        Bitmap skin=panel==dockPanel?dockSkin:panel==tierPanel?tierSkin:panel==options?optionsSkin:networkSkin;
+        if(skin==null||skin.Size!=panel.ClientSize) {
+            if(skin!=null)skin.Dispose();
+            skin=new Bitmap(panel.Width,panel.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using(var canvas=Graphics.FromImage(skin)) {
+                canvas.Clear(Card);
+                DrawCard(panel,canvas);
+            }
+            if(panel==dockPanel)dockSkin=skin;else if(panel==tierPanel)tierSkin=skin;else if(panel==options)optionsSkin=skin;else networkSkin=skin;
+        }
+        Blit(e.Graphics,skin);
+    }
+    void DrawCard(Panel panel,Graphics g) {
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        Rectangle full=new Rectangle(0,0,panel.Width-1,panel.Height-1);
+        using(var path=RoundRect(full,panel==dockPanel?18:20))
+        using(var fill=new SolidBrush(Color.White))
+        using(var pen=new Pen(Color.FromArgb(229,227,239))) {
+            g.FillPath(fill,path);g.DrawPath(pen,path);
+        }
+        if(panel==dockPanel) {
+            if(dockDividerRect.Width>0) {
+                using(var p=new Pen(Color.FromArgb(231,229,240)))g.DrawLine(p,dockDividerRect.Left,dockDividerRect.Top,dockDividerRect.Left,dockDividerRect.Bottom);
+            }
+        } else if(panel==tierPanel) {
+            foreach(var r in tierRules) {
+                using(var p=new Pen(Color.FromArgb(236,234,243)))g.DrawLine(p,r.Left,r.Top,r.Right,r.Top);
+            }
+            if(tierIconRect.Width>0) {
+                Tint(g,tierIconRect,9,PurpleSoft,PurpleSoft,Color.Transparent);
+                Symbol(g,"sliders",tierIconRect.Left+7,tierIconRect.Top+7,16,PurpleDeep);
+            }
+            if(segTrackRect.Width>0)Tint(g,segTrackRect,10,Color.FromArgb(240,238,246),Color.FromArgb(240,238,246),Color.FromArgb(229,226,239));
+            if(sceneIconRect.Width>0) {
+                Tint(g,sceneIconRect,9,Color.FromArgb(244,241,255),Color.FromArgb(244,241,255),Color.Transparent);
+                Symbol(g,"layers",sceneIconRect.Left+7,sceneIconRect.Top+7,16,PurpleDeep);
+            }
+            if(logRect.Width>0)Tint(g,logRect,10,Color.FromArgb(246,245,250),Color.FromArgb(246,245,250),Color.FromArgb(231,228,240));
+            if(currentTier=="advanced") {
+                DrawTicks(g,sensitivity.Bounds,3);
+                DrawTicks(g,motionRate.Bounds,3);
+            }
+        } else if(panel==options||panel==network) {
+            foreach(var r in drawerRules) {
+                using(var p=new Pen(Color.FromArgb(236,234,243)))g.DrawLine(p,r.Left,r.Top,r.Right,r.Top);
+            }
+            foreach(var f in drawerFields)Tint(g,f,9,Color.White,Color.White,Color.FromArgb(221,217,234));
+            Rectangle ic=panel==options?optIconRect:netIconRect;
+            if(ic.Width>0) {
+                Tint(g,ic,9,PurpleSoft,PurpleSoft,Color.Transparent);
+                Symbol(g,panel==options?"settings":"plug",ic.Left+7,ic.Top+7,16,PurpleDeep);
+            }
+        }
+    }
+    void DrawTicks(Graphics g,Rectangle slider,int count) {
+        int y=slider.Bottom+2;
+        for(int i=0;i<count;i++) {
+            float x=slider.Left+4+(slider.Width-8)*i/(count-1);
+            using(var b=new SolidBrush(Color.FromArgb(211,207,226)))g.FillEllipse(b,x-2,y,4,4);
+        }
+    }
+}
+internal sealed class BadgeLabel : Label {
+    internal Color BadgeBack=Color.FromArgb(240,236,255),BadgeFore=Color.FromArgb(90,57,214),BadgeBorder=Color.Transparent,BadgeDotColor=Color.FromArgb(31,167,116);
+    internal bool BadgeDot;
+    public BadgeLabel() {
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.SupportsTransparentBackColor,true);
+        BackColor=Color.Transparent;AutoSize=false;TextAlign=ContentAlignment.MiddleCenter;UseMnemonic=false;
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+        var r=new Rectangle(0,0,Width-1,Height-1);
+        using(var path=StudioButton.Round(r,Math.Min(Height/2,8))) {
+            using(var b=new SolidBrush(BadgeBack))g.FillPath(b,path);
+            if(BadgeBorder.A>0){using(var p=new Pen(BadgeBorder))g.DrawPath(p,path);}
+        }
+        var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+        if(BadgeDot) {
+            using(var b=new SolidBrush(BadgeDotColor))g.FillEllipse(b,7,(Height-6)/2,6,6);
+            TextRenderer.DrawText(g,Text,Font,new Rectangle(16,0,Math.Max(4,Width-20),Height),ForeColor,flags|TextFormatFlags.HorizontalCenter);
+        } else TextRenderer.DrawText(g,Text,Font,r,ForeColor,flags|TextFormatFlags.HorizontalCenter);
     }
 }
 internal sealed class StudioButton : Button {
-    internal bool Primary;
-    internal bool ToggleStyle, Checked, TierStyle;
+    internal bool Primary,ToggleStyle,Checked,TierStyle,PillStyle,SegmentStyle,DisclosureStyle,Selected,Expanded,Active,IconOnly;
     internal string Glyph;
-    bool hot, down;
+    internal int GlyphPx=16;
+    internal string PillTitle="",PillShort="",PillSub="",PillTone="gray";
+    static readonly Color Ink=Color.FromArgb(28,26,43),PurpleSoft=Color.FromArgb(240,236,255),PurpleDeep=Color.FromArgb(90,57,214),Danger=Color.FromArgb(186,38,56);
+    static void Tint(Graphics g,Rectangle rect,int radius,Color top,Color end,Color border){if(rect.Width<=0||rect.Height<=0)return;using(var path=Round(rect,radius))using(var b=new LinearGradientBrush(rect,top,end,90f))using(var p=new Pen(border)){g.FillPath(b,path);g.DrawPath(p,path);}}
+    bool hot,down;
     public StudioButton() {
-        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
-        FlatStyle=FlatStyle.Flat;
-        SetStyle(ControlStyles.SupportsTransparentBackColor,true);
-        BackColor=Color.Transparent;
-        FlatAppearance.BorderSize=0;
-        // Let WinForms repaint the parent under rounded corners and icon-only buttons.
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.SupportsTransparentBackColor,true);
+        FlatStyle=FlatStyle.Flat;BackColor=Color.Transparent;FlatAppearance.BorderSize=0;
         SetStyle(ControlStyles.Opaque,false);
-        Font=new Font("Segoe UI Semibold",9.7f);
-        Cursor=Cursors.Hand;
+        Font=new Font("Segoe UI Semibold",9.5f,GraphicsUnit.Pixel);
+        Cursor=Cursors.Hand;UseMnemonic=false;
     }
     protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hot=true;Invalidate();}
     protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=down=false;Invalidate();}
     protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);down=e.Button==MouseButtons.Left;Invalidate();}
     protected override void OnMouseUp(MouseEventArgs e){down=false;base.OnMouseUp(e);Invalidate();}
     protected override void OnClick(EventArgs e){if(ToggleStyle&&Enabled){Checked=!Checked;Invalidate();}base.OnClick(e);}
-
     internal static GraphicsPath Round(Rectangle r,int radius) {
         var path=new GraphicsPath();
-        int d=radius*2;
+        if(r.Width<=0||r.Height<=0)return path;
+        int d=Math.Min(Math.Max(2,radius*2),Math.Min(r.Width,r.Height));
         path.AddArc(r.Left,r.Top,d,d,180,90);
         path.AddArc(r.Right-d,r.Top,d,d,270,90);
         path.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);
@@ -836,14 +1233,16 @@ internal sealed class StudioButton : Button {
         path.CloseFigure();
         return path;
     }
-
     internal static void IconAt(Graphics g,string glyph,int x,int y,Color ink) {
         using(var p=new Pen(ink,1.55f)) {
-            p.LineJoin=LineJoin.Round;
-            p.StartCap=p.EndCap=LineCap.Round;
-            var state=g.Save();
-            g.TranslateTransform(x,y);
+            p.LineJoin=LineJoin.Round;p.StartCap=p.EndCap=LineCap.Round;
+            var state=g.Save();g.TranslateTransform(x,y);
             switch(glyph) {
+                case "target":
+                    g.DrawEllipse(p,3,3,10,10);g.DrawEllipse(p,6.5f,6.5f,3,3);
+                    g.DrawLine(p,8,0,8,3);g.DrawLine(p,8,13,8,16);g.DrawLine(p,0,8,3,8);g.DrawLine(p,13,8,16,8);break;
+                case "layout":
+                    g.DrawRectangle(p,1.5f,3,13,10);g.DrawLine(p,1.5f,10.5f,14.5f,10.5f);break;
                 case "sliders":
                     g.DrawLine(p,1,5,5,5);g.DrawEllipse(p,5,3,4,4);g.DrawLine(p,9,5,15,5);
                     g.DrawLine(p,1,11,9,11);g.DrawEllipse(p,9,9,4,4);g.DrawLine(p,13,11,15,11);break;
@@ -852,32 +1251,28 @@ internal sealed class StudioButton : Button {
                 case "monitor":
                     g.DrawRectangle(p,1,2,14,10);g.DrawLine(p,8,12,8,15);g.DrawLine(p,5,15,11,15);break;
                 case "min":g.DrawLine(p,3,8,13,8);break;
+                case "max":g.DrawRectangle(p,4,4,8,8);break;
                 case "close":g.DrawLine(p,4,4,12,12);g.DrawLine(p,4,12,12,4);break;
                 case "layers":
                     g.DrawPolygon(p,new[]{new Point(1,5),new Point(8,1),new Point(15,5),new Point(8,9)});
                     for(int i=8;i<=11;i+=3)g.DrawLines(p,new[]{new Point(1,i),new Point(8,i+4),new Point(15,i)});break;
                 case "pen":
                     g.DrawLine(p,2,14,13,3);g.DrawLine(p,7,12,14,4);g.DrawLine(p,9,13,14,11);break;
-
-                case "pause": p.Width=2.6f;g.DrawLine(p,5,3,5,13);g.DrawLine(p,11,3,11,13);break;
+                case "pause":p.Width=2.6f;g.DrawLine(p,5,3,5,13);g.DrawLine(p,11,3,11,13);break;
                 case "lock":
-                    g.DrawArc(p,4,1,8,9,180,180);
-                    g.DrawLine(p,4,5,4,7);g.DrawLine(p,12,5,12,7);
+                    g.DrawArc(p,4,1,8,9,180,180);g.DrawLine(p,4,5,4,7);g.DrawLine(p,12,5,12,7);
                     g.DrawRectangle(p,2,7,12,8);g.DrawLine(p,8,10,8,12);break;
                 case "wide":
                     g.DrawRectangle(p,1,3,14,10);
                     g.DrawLines(p,new[]{new Point(8,6),new Point(6,8),new Point(10,8),new Point(8,10)});break;
                 case "plug":
-                    g.DrawLine(p,5,1,5,5);g.DrawLine(p,11,1,11,5);
-                    g.DrawLine(p,2,5,14,5);g.DrawArc(p,3,1,10,11,0,180);
-                    g.DrawLine(p,8,12,8,15);break;
+                    g.DrawLine(p,5,1,5,5);g.DrawLine(p,11,1,11,5);g.DrawLine(p,2,5,14,5);
+                    g.DrawArc(p,3,1,10,11,0,180);g.DrawLine(p,8,12,8,15);break;
                 case "settings":
                     g.DrawEllipse(p,6,6,4,4);
                     var points=new PointF[32];
-                    for(int i=0;i<32;i++){
-                        double angle=Math.PI*2*i/32,r=(i%4==0||i%4==1)?7.1:5.4;
-                        points[i]=new PointF(8+(float)(r*Math.Cos(angle)),8+(float)(r*Math.Sin(angle)));
-                    }
+                    for(int i=0;i<32;i++){double angle=Math.PI*2*i/32,r=(i%4==0||i%4==1)?7.1:5.4;
+                        points[i]=new PointF(8+(float)(r*Math.Cos(angle)),8+(float)(r*Math.Sin(angle)));}
                     g.DrawPolygon(p,points);break;
                 case "play":g.DrawPolygon(p,new[]{new Point(4,2),new Point(14,8),new Point(4,14)});break;
                 case "link":
@@ -886,11 +1281,9 @@ internal sealed class StudioButton : Button {
                     foreach(int a in new[]{-3,3}){g.DrawLine(p,-5,a,-2,a);g.DrawLine(p,2,a,5,a);}
                     g.DrawLine(p,-3,0,3,0);break;
                 case "camera":
-                    g.DrawRectangle(p,1,4,9,8);
-                    g.DrawPolygon(p,new[]{new Point(10,7),new Point(15,4),new Point(15,12),new Point(10,9)});break;
+                    g.DrawRectangle(p,1,4,9,8);g.DrawPolygon(p,new[]{new Point(10,7),new Point(15,4),new Point(15,12),new Point(10,9)});break;
                 case "reset":
-                    g.DrawArc(p,2,2,12,12,45,270);
-                    g.DrawLines(p,new[]{new Point(13,1),new Point(13,5),new Point(9,5)});break;
+                    g.DrawArc(p,2,2,12,12,45,270);g.DrawLines(p,new[]{new Point(13,1),new Point(13,5),new Point(9,5)});break;
                 case "info":
                     g.DrawEllipse(p,2,2,12,12);g.DrawLine(p,8,7,8,11);g.DrawLine(p,8,5,8,5.2f);break;
                 case "clock":
@@ -903,118 +1296,173 @@ internal sealed class StudioButton : Button {
             g.Restore(state);
         }
     }
-
-    void PaintToggle(Graphics g) {
-        bool on=Checked;
-        Color ink=Enabled?(on?Color.FromArgb(54,29,120):Color.FromArgb(43,36,74)):Color.FromArgb(100,96,133);
-        int z=Math.Max(1,Height/32);
-        var r=new Rectangle(z,z,Width-2*z-1,Height-2*z-1);
-        Color top=on?Color.FromArgb(238,231,255):Color.White,end=on?Color.FromArgb(222,210,252):Color.FromArgb(241,240,252);
-        if(hot&&Enabled)end=on?Color.FromArgb(210,196,250):Color.FromArgb(227,216,255);
-        if(down)top=end;
-        using(var path=Round(r,Math.Max(4,Height/4)))
-        using(var fill=new LinearGradientBrush(r,top,end,42f))
-        using(var pen=new Pen(on?Color.FromArgb(139,96,235):Color.FromArgb(202,198,225))){g.FillPath(fill,path);g.DrawPath(pen,path);}
-        int sw=Math.Max(24,Height*52/100),sh=Math.Max(12,Height*44/100),sx=Width-sw-z-Math.Max(4,Height/8),sy=(Height-sh)/2;
-        using(var track=Round(new Rectangle(sx,sy,sw,sh),sh/2))
-        using(var tb=new SolidBrush(on?Color.FromArgb(122,72,230):Color.FromArgb(196,194,216)))g.FillPath(tb,track);
-        int knob=Math.Max(8,sh-4),kx=on?sx+sw-knob-2:sx+2;
-        using(var kb=new SolidBrush(Color.White))g.FillEllipse(kb,kx,sy+2,knob,knob);
-        int tw=Math.Max(20,sx-z-Math.Max(5,Height/8));
-        TextRenderer.DrawText(g,Text,Font,new Rectangle(z+Math.Max(4,Height/8),0,tw,Height),ink,
-            TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
-        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(4,4,Width-8,Height-8),ink,BackColor);
-    }
-    internal bool Selected;
-    void PaintTier(Graphics g) {
-        bool on=Selected;
-        Color ink=Enabled?(on?Color.White:Color.FromArgb(52,36,92)):Color.FromArgb(130,126,150);
-        int z=Math.Max(1,Height/24);
-        var r=new Rectangle(z,z,Width-2*z-1,Height-2*z-1);
-        Color top=on?Color.FromArgb(122,72,230):Color.White,end=on?Color.FromArgb(74,38,166):Color.FromArgb(241,240,252);
-        if(hot&&Enabled&&!on)end=Color.FromArgb(229,220,255);
-        if(down)top=end;
-        using(var path=Round(r,Math.Max(4,Height/2)))
-        using(var fill=new LinearGradientBrush(r,top,end,42f))
-        using(var pen=new Pen(on?Color.FromArgb(120,82,225):Color.FromArgb(202,198,225))){g.FillPath(fill,path);g.DrawPath(pen,path);}
-        TextRenderer.DrawText(g,Text,Font,r,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
-        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(2,2,Width-4,Height-4),ink,Color.Transparent);
-    }
     internal static void DrawGlyph(Graphics g,string name,int x,int y,int size,Color color) {
+        if(String.IsNullOrEmpty(name))return;
         var save=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(size/16f,size/16f);
         IconAt(g,name,0,0,color);
         g.Restore(save);
     }
+    void PaintTier(Graphics g) {
+        bool on=Selected;
+        Color ink=Enabled?(on?Color.White:Color.FromArgb(94,90,115)):Color.FromArgb(150,146,166);
+        var r=new Rectangle(0,0,Width-1,Height-1);
+        if(on) {
+            using(var path=Round(r,8))
+            using(var fill=new LinearGradientBrush(r,Color.FromArgb(123,91,241),Color.FromArgb(97,65,220),90f))
+            using(var pen=new Pen(Color.FromArgb(108,75,232))){g.FillPath(fill,path);g.DrawPath(pen,path);}
+        } else if(hot&&Enabled) {
+            using(var path=Round(r,8))
+            using(var b=new SolidBrush(Color.FromArgb(230,224,250)))g.FillPath(b,path);
+        }
+        int glyph=GlyphPx;
+        int tw=TextRenderer.MeasureText(Text,Font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width;
+        int gap=String.IsNullOrEmpty(Glyph)?0:6;
+        int total=tw+(String.IsNullOrEmpty(Glyph)?0:glyph+gap);
+        int left=Math.Max(2,(Width-total)/2);
+        if(!String.IsNullOrEmpty(Glyph))DrawGlyph(g,Glyph,left,(Height-glyph)/2,glyph,ink);
+        TextRenderer.DrawText(g,Text,Font,new Rectangle(left+(String.IsNullOrEmpty(Glyph)?0:glyph+gap),0,tw+2,Height),ink,
+            TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding);
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(3,3,Width-6,Height-6),ink,Color.Transparent);
+    }
+    void PaintPill(Graphics g) {
+        Color back,border,fore,dot;
+        if(PillTone=="green"){back=Color.FromArgb(246,251,249);border=Color.FromArgb(214,237,226);fore=Color.FromArgb(23,110,81);dot=Color.FromArgb(31,167,116);}
+        else if(PillTone=="purple"){back=Color.FromArgb(243,238,255);border=Color.FromArgb(223,213,255);fore=Color.FromArgb(90,57,214);dot=Color.FromArgb(108,75,232);}
+        else {back=Color.FromArgb(244,244,249);border=Color.FromArgb(226,224,235);fore=Color.FromArgb(94,90,115);dot=Color.FromArgb(138,134,156);}
+        if(hot||Active)back=Color.FromArgb(Math.Max(0,back.R-4),Math.Max(0,back.G-4),Math.Max(0,back.B-4));
+        var r=new Rectangle(0,0,Width-1,Height-1);
+        using(var path=Round(r,10))
+        using(var b=new SolidBrush(back))
+        using(var p=new Pen(border)){g.FillPath(b,path);g.DrawPath(p,path);}
+        using(var b=new SolidBrush(dot))g.FillEllipse(b,10,(Height-7)/2,7,7);
+        if(Width>=150) {
+            int tw=TextRenderer.MeasureText(PillTitle,Font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width;
+            int x=24;
+            TextRenderer.DrawText(g,PillTitle,Font,new Rectangle(x,0,tw+2,Height),fore,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding);
+            x+=tw+8;
+            using(var line=new Pen(border))g.DrawLine(line,x,Height/2-6,x,Height/2+6);
+            x+=9;
+            int sw=Width-x-10;
+            if(sw>10) {
+                using(var sub=new Font(Font.FontFamily,Font.Size,FontStyle.Regular,GraphicsUnit.Pixel))
+                    TextRenderer.DrawText(g,PillSub,sub,new Rectangle(x,0,sw,Height),Color.FromArgb(85,115,105),TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
+            }
+        } else {
+            string t=String.IsNullOrEmpty(PillShort)?PillTitle:PillShort;
+            TextRenderer.DrawText(g,t,Font,new Rectangle(20,0,Math.Max(4,Width-24),Height),fore,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
+        }
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(2,2,Width-4,Height-4),fore,Color.Transparent);
+    }
+    void PaintSegment(Graphics g) {
+        bool on=Selected;
+        var r=new Rectangle(0,0,Width-1,Height-1);
+        if(on) {
+            using(var path=Round(r,7))
+            using(var fill=new SolidBrush(Color.White))
+            using(var p=new Pen(Color.FromArgb(227,224,238))){g.FillPath(fill,path);g.DrawPath(p,path);}
+        } else if(hot&&Enabled) {
+            using(var path=Round(r,7))
+            using(var b=new SolidBrush(Color.FromArgb(232,229,243)))g.FillPath(b,path);
+        }
+        Color ink=Enabled?(on?Ink:Color.FromArgb(98,94,119)):Color.FromArgb(155,151,170);
+        TextRenderer.DrawText(g,Text,Font,r,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(2,2,Width-4,Height-4),ink,Color.Transparent);
+    }
+    void PaintToggle(Graphics g) {
+        bool on=Checked;
+        if(hot&&Enabled) {
+            using(var path=Round(new Rectangle(0,0,Width-1,Height-1),8))
+            using(var b=new SolidBrush(Color.FromArgb(247,246,252)))g.FillPath(b,path);
+        }
+        int sw=36,sh=21,sx=2,sy=(Height-sh)/2;
+        using(var track=Round(new Rectangle(sx,sy,sw,sh),sh/2))
+        using(var tb=new SolidBrush(on?Color.FromArgb(108,75,232):Color.FromArgb(207,204,224)))g.FillPath(tb,track);
+        int knob=sh-5,kx=on?sx+sw-knob-2:sx+2;
+        using(var kb=new SolidBrush(Color.White))g.FillEllipse(kb,kx,sy+2,knob,knob);
+        Color ink=Enabled?Color.FromArgb(43,40,64):Color.FromArgb(142,138,160);
+        var tr=new Rectangle(sx+sw+8,0,Math.Max(10,Width-(sx+sw+8)),Height);
+        TextRenderer.DrawText(g,Text,Font,tr,ink,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.WordBreak|TextFormatFlags.Left);
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(0,0,Width-1,Height-1),Color.FromArgb(108,75,232),Color.Transparent);
+    }
+    void PaintDisclosure(Graphics g) {
+        if(hot&&Enabled) {
+            using(var path=Round(new Rectangle(0,0,Width-1,Height-1),8))
+            using(var b=new SolidBrush(Color.FromArgb(247,246,252)))g.FillPath(b,path);
+        }
+        Color ink=Enabled?Color.FromArgb(94,90,115):Color.FromArgb(150,146,166);
+        TextRenderer.DrawText(g,Text,Font,new Rectangle(2,0,Math.Max(10,Width-28),Height),ink,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+        using(var p=new Pen(ink,1.6f)) {
+            p.StartCap=p.EndCap=LineCap.Round;
+            float cx=Width-14,cy=Height/2f;
+            if(Expanded)g.DrawLines(p,new[]{new PointF(cx-4,cy+2),new PointF(cx,cy-2),new PointF(cx+4,cy+2)});
+            else g.DrawLines(p,new[]{new PointF(cx-4,cy-2),new PointF(cx,cy+2),new PointF(cx+4,cy-2)});
+        }
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(0,0,Width-1,Height-1),ink,Color.Transparent);
+    }
     protected override void OnPaint(PaintEventArgs e) {
-        var g=e.Graphics;
-        g.SmoothingMode=SmoothingMode.AntiAlias;
+        var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
         if(ToggleStyle){PaintToggle(g);return;}
         if(TierStyle){PaintTier(g);return;}
-        bool side=Name.StartsWith("side");
-        bool bare=Name=="close"||Name=="minimize";
-        bool vivid=Primary && !side && Name!="obs" && Name!="settings";
-        Color ink=Color.FromArgb(35,26,57);
-        if(side)ink=Selected?Color.FromArgb(64,28,149):Color.FromArgb(73,72,102);
-        if(vivid)ink=Color.White;
-        if(!Enabled && !vivid)ink=Color.FromArgb(100,96,133);
-        if(Name=="obs")ink=Color.FromArgb(62,24,126);
-        if((side && (Selected || hot)) || (bare && hot)) {
-            using(var path=Round(new Rectangle(0,0,Width-1,Height-1),Math.Max(4,Height/10)))
-            using(var b=new SolidBrush(Name=="close"?Color.MistyRose:Color.FromArgb(230,221,255)))g.FillPath(b,path);
-            if(Selected)using(var b=new SolidBrush(Color.FromArgb(119,63,219)))g.FillRectangle(b,0,Height/12,Math.Max(3,Width/20),Height*5/6);
-        } else if(!side && !bare) {
-            Color top=Color.White,end=Enabled?Color.FromArgb(241,240,252):Color.FromArgb(224,225,242);
-            if(vivid) {
-                top=Enabled?Color.FromArgb(126,72,230):Color.FromArgb(170,135,248);
-                end=Enabled?Color.FromArgb(65,32,145):Color.FromArgb(103,58,189);
+        if(PillStyle){PaintPill(g);return;}
+        if(SegmentStyle){PaintSegment(g);return;}
+        if(DisclosureStyle){PaintDisclosure(g);return;}
+        bool bare=IconOnly||String.IsNullOrEmpty(Text);
+        Color ink=Enabled?Ink:Color.FromArgb(162,158,178);
+        if(Primary)ink=Enabled?Color.White:Color.FromArgb(240,236,255);
+        var full=new Rectangle(0,0,Width-1,Height-1);
+        if(bare) {
+            if(Enabled&&(hot||down||Selected||Active)) {
+                Color bg=down?Color.FromArgb(230,226,244):Selected||Active?PurpleSoft:Color.FromArgb(244,242,250);
+                using(var path=Round(full,8))
+                using(var b=new SolidBrush(bg))g.FillPath(b,path);
             }
-            if(hot && Enabled)end=vivid?Color.FromArgb(82,34,187):Color.FromArgb(227,216,255);
-            if(down)top=end;
-            int z=Math.Max(1,Height/32);
-            var r=new Rectangle(z,z,Width-2*z-1,Height-2*z-1);
-            using(var path=Round(r,Math.Max(4,Height/4)))
-            using(var fill=new LinearGradientBrush(r,top,end,42f))
-            using(var pen=new Pen(vivid?Color.FromArgb(133,99,234):Color.FromArgb(202,198,225))) {
-                g.FillPath(fill,path);g.DrawPath(pen,path);
-            }
+            if(Selected||Active)ink=PurpleDeep;
+            if(Name=="close"&&hot&&Enabled)ink=Danger;
+            int size=GlyphPx;
+            if(!String.IsNullOrEmpty(Glyph))DrawGlyph(g,Glyph,(Width-size)/2,(Height-size)/2,size,ink);
+            if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(2,2,Width-4,Height-4),ink,Color.Transparent);
+            return;
         }
-        int size=side?Height*31/100:Math.Max(12,Height*43/100);
-        var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter;
-        if(side) {
-            DrawGlyph(g,Glyph,(Width-size)/2,Height/6,size,ink);
-            TextRenderer.DrawText(g,Text,Font,new Rectangle(0,Height/2,Width,Height*2/5),ink,flags|TextFormatFlags.HorizontalCenter);
+        if(Primary) {
+            if(!Enabled)Tint(g,full,11,Color.FromArgb(205,190,245),Color.FromArgb(190,172,238),Color.FromArgb(190,172,238));
+            else if(down)Tint(g,full,11,Color.FromArgb(84,55,203),Color.FromArgb(72,45,185),Color.FromArgb(84,55,203));
+            else Tint(g,full,11,Color.FromArgb(124,92,242),Color.FromArgb(92,58,216),Color.FromArgb(100,68,224));
         } else {
-            int tw=TextRenderer.MeasureText(g,Text,Font,Size.Empty,flags).Width;
-            int gap=Text.Length==0?0:Math.Max(3,Height/5);
-            int pad=String.IsNullOrEmpty(Glyph)?0:size+gap;
-            if(pad>0 && tw+pad>Width-5){gap=2;size=Math.Max(9,Width-7-tw);pad=size+gap;}
-            int left=(Width-tw-pad)/2;
-            if(pad>0)DrawGlyph(g,Glyph,left,(Height-size)/2,size,ink);
-            if(Text.Length>0)TextRenderer.DrawText(g,Text,Font,new Rectangle(left+pad,0,tw+2,Height),ink,flags);
+            Color top=Enabled?Color.White:Color.FromArgb(248,247,252),end=Enabled?Color.White:Color.FromArgb(248,247,252);
+            Color border=Color.FromArgb(221,219,233);
+            if(Enabled&&down){top=Color.FromArgb(239,237,248);end=top;}
+            else if(Enabled&&hot){top=Color.FromArgb(249,248,253);end=top;border=Color.FromArgb(205,198,236);}
+            Tint(g,full,11,top,end,border);
         }
-        if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(4,4,Width-8,Height-8),ink,BackColor);
+        int glyph=GlyphPx;
+        int gap=6;
+        int tw=String.IsNullOrEmpty(Text)?0:TextRenderer.MeasureText(Text,Font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width;
+        int total=tw+(!String.IsNullOrEmpty(Glyph)?glyph+gap:0);
+        int left=Math.Max(4,(Width-total)/2);
+        if(!String.IsNullOrEmpty(Glyph))DrawGlyph(g,Glyph,left,(Height-glyph)/2,glyph,ink);
+        if(tw>0) {
+            var tr=new Rectangle(left+(!String.IsNullOrEmpty(Glyph)?glyph+gap:0),0,Math.Max(4,Width-(left+(!String.IsNullOrEmpty(Glyph)?glyph+gap:0))-2),Height);
+            TextRenderer.DrawText(g,Text,Font,tr,ink,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+        }
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(3,3,Width-6,Height-6),ink,Color.Transparent);
     }
 }
 
-internal sealed class ZoomBar:TrackBar {
+internal sealed class ZoomBar : TrackBar {
     internal ZoomBar() {
         SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
         ValueChanged+=(s,e)=>Invalidate();
-        Cursor=Cursors.Hand;
+        Cursor=Cursors.Hand;TabStop=true;
     }
     void Slide(int x) {
-        int left=Math.Max(6,Height/4)+2;
+        int left=9;
         double fraction=(double)(x-left)/Math.Max(1,Width-2*left);
         Value=Minimum+(int)Math.Round(Math.Max(0,Math.Min(1,fraction))*(Maximum-Minimum));
     }
     protected override void WndProc(ref Message m) {
         if(Enabled) {
-            if(m.Msg==0x201 || m.Msg==0x203) {
-                Focus();Capture=true;Slide((short)m.LParam.ToInt32());return;
-            }
-            if(m.Msg==0x200 && Capture && (m.WParam.ToInt32()&1)!=0) {
-                Slide((short)m.LParam.ToInt32());return;
-            }
+            if(m.Msg==0x201 || m.Msg==0x203) {Focus();Capture=true;Slide((short)m.LParam.ToInt32());return;}
+            if(m.Msg==0x200 && Capture && (m.WParam.ToInt32()&1)!=0) {Slide((short)m.LParam.ToInt32());return;}
             if(m.Msg==0x202 && Capture){Capture=false;return;}
             if(m.Msg==0x100) {
                 int value=Value;
@@ -1033,20 +1481,21 @@ internal sealed class ZoomBar:TrackBar {
         base.WndProc(ref m);
     }
     protected override void OnPaint(PaintEventArgs e) {
-        var g=e.Graphics;
-        g.SmoothingMode=SmoothingMode.AntiAlias;
-        int rad=Math.Max(6,Height/4), y=Height/2, left=rad+2, right=Width-left;
-        int x=left+(right-left)*(Value-Minimum)/(Maximum-Minimum);
-        using(var bar=new Pen(Color.FromArgb(210,210,232),Math.Max(3,Height/9)))
-        using(var purple=new Pen(Color.FromArgb(145,92,251),bar.Width)) {
+        var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+        using(var bg=new SolidBrush(BackColor))g.FillRectangle(bg,ClientRectangle);
+        int rad=8,y=Height/2,left=9,right=Width-9;
+        int span=Math.Max(1,right-left);
+        int x=left+(int)Math.Round(span*(Value-Minimum)/(double)Math.Max(1,Maximum-Minimum));
+        using(var bar=new Pen(Color.FromArgb(231,228,241),5f))
+        using(var purple=new Pen(Color.FromArgb(112,79,236),5f)) {
             bar.StartCap=bar.EndCap=purple.StartCap=purple.EndCap=LineCap.Round;
-            g.DrawLine(bar,left,y,right,y);g.DrawLine(purple,left,y,x,y);
+            g.DrawLine(bar,left,y,right,y);
+            if(x>left)g.DrawLine(purple,left,y,x,y);
         }
-        using(var b=new SolidBrush(Color.FromArgb(130,77,235)))g.FillEllipse(b,x-rad,y-rad,2*rad,2*rad);
-        g.DrawEllipse(Pens.White,x-rad,y-rad,2*rad,2*rad);
-        if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(g,ClientRectangle);
+        using(var shadow=new SolidBrush(Color.FromArgb(32,50,35,120)))g.FillEllipse(shadow,x-rad,y-rad+1,rad*2,rad*2);
+        using(var fill=new SolidBrush(Color.White))g.FillEllipse(fill,x-rad,y-rad,rad*2,rad*2);
+        using(var ring=new Pen(Color.FromArgb(106,72,228),2f))g.DrawEllipse(ring,x-rad,y-rad,rad*2,rad*2);
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,ClientRectangle,Color.FromArgb(106,72,228),BackColor);
     }
 }
 }
-
-

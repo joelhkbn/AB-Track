@@ -450,12 +450,13 @@ class UpdateChecks {
             Check(preview.Height>=245&&preview.Width>=430,"Preview utama besar di layar operator");
             Check(Find(f,"lock").Visible&&Find(f,"pause").Visible&&Find(f,"wide").Visible&&Find(f,"zoom").Visible,"Kontrol inti operator terlihat");
             Check(!Find(f,"restore").Visible,"Transform awal tidak memenuhi layar utama");
-            Check(Find(f,"connection").Text.Contains("DEMO")&&Find(f,"tracking").Text.Contains("PAUSED"),"Status demo awal jelas");
-            Click(f,"sideSettings");
+            Check(((StudioButton)Find(f,"obs")).PillTitle.Contains("Demo")&&Find(f,"tracking").Text.Contains("PAUSED"),"Status demo awal jelas");
+            Click(f,"settings");
             Check(Find(f,"options").Visible&&!Find(f,"network").Visible,"Setelan terbuka");
             foreach(string id in new[]{"hold","holdSlider","autoStart","autoUpdate","checkUpdate","updateStatus"})Check(Find(f,id).Visible,"Setelan menampilkan "+id);
             Check(Find(f,"keepSize").Visible,"Pertahankan ukuran tetap terlihat di workspace");
-            foreach(string id in new[]{"sensitivity","motion","detail","restore","autoZoomMax","diagState","debugLog","sceneInfo"})Check(!Find(f,id).Visible,"Kontrol mode lanjutan/ahli tersembunyi: "+id);
+            foreach(string id in new[]{"sensitivity","motion","restore","autoZoom200","diagState","debugLog","sceneTitle"})Check(!Find(f,id).Visible,"Kontrol mode lanjutan/ahli tersembunyi: "+id);
+            Check(Find(f,"detail").Visible,"Detail tracking tersedia di Setelan");
             Check(Find(f,"updateStatus").Text.Contains("0.8.5"),"Versi terpasang tampil di Setelan");
             var keep=(StudioButton)Find(f,"keepSize");
             var tr=(Controller)Field("tr").GetValue(f);
@@ -468,16 +469,16 @@ class UpdateChecks {
             Check(!Find(f,"options").Visible,"Setelan tertutup untuk beralih mode");
             Click(f,"tierAdvanced");
             Check(Field("currentTier").GetValue(f).ToString()=="advanced"&&((StudioButton)Find(f,"tierAdvanced")).Selected,"Mode Lanjutan aktif");
-            foreach(string id in new[]{"sensitivity","motion","detail","autoZoomMax","sceneInfo"})Check(Find(f,id).Visible,"Lanjutan menampilkan "+id);
+            foreach(string id in new[]{"sensitivity","motion","autoZoom150","autoZoom175","autoZoom200","sceneTitle","keepSize"})Check(Find(f,id).Visible,"Lanjutan menampilkan "+id);
             Check(!Find(f,"restore").Visible&&!Find(f,"debugLog").Visible,"Diagnosa ahli tersembunyi di Lanjutan");
             Check(Find(f,"lock").Visible&&Find(f,"pause").Visible&&Find(f,"wide").Visible&&Find(f,"zoom").Visible&&Find(f,"keepSize").Visible,"Kontrol inti tetap tersedia di Lanjutan");
             Click(f,"tierExpert");
             Check(Field("currentTier").GetValue(f).ToString()=="expert"&&((StudioButton)Find(f,"tierExpert")).Selected,"Mode Ahli aktif");
-            foreach(string id in new[]{"restore","debugLog","diagState","diagConfig"})Check(Find(f,id).Visible,"Ahli menampilkan "+id);
-            Check(!Find(f,"sensitivity").Visible&&!Find(f,"autoZoomMax").Visible,"Tuning Lanjutan tersembunyi di Ahli");
+            foreach(string id in new[]{"restore","debugLog","diagState","diagView","expertExpand"})Check(Find(f,id).Visible,"Ahli menampilkan "+id);
+            Check(!Find(f,"sensitivity").Visible&&!Find(f,"autoZoom200").Visible,"Tuning Lanjutan tersembunyi di Ahli");
             Click(f,"tierBasic");
             Check(Field("currentTier").GetValue(f).ToString()=="basic"&&((StudioButton)Find(f,"tierBasic")).Selected&&!Find(f,"tierPanel").Visible,"Kembali ke mode Dasar");
-            Click(f,"sideSettings");
+            Click(f,"settings");
             Check(Find(f,"options").Visible,"Setelan terbuka kembali untuk uji pembaruan");
 
             var start=(StudioButton)Find(f,"autoStart");
@@ -614,7 +615,7 @@ class UpdateChecks {
         // Real launcher path: confirm + fake launcher closes form; target untouched.
         using(var f4=new AppForm()){
             f4.Show();Pump(100);
-            Click(f4,"sideSettings");
+            Click(f4,"settings");
             string work4=Path.Combine(tempRoot,"ui-work-launch");
             var tr4=new FixtureTransport{Payload=payload,JsonText=json};
             var svc4=new UpdateService("0.8.4",tr4,work4,installDir);

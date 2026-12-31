@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Drawing;
 
 namespace CunTrack {
 public sealed partial class AppForm {
@@ -16,23 +17,57 @@ public sealed partial class AppForm {
             } catch {}
         }
     }
+    void UpdateTuningLabels() {
+        if(tr==null)return;
+        if(sensitivityValue!=null&&!sensitivityValue.IsDisposed) {
+            string s=tr.Sensitivity==0?"Ketat 62+":tr.Sensitivity==2?"Toleran 50+":"Seimbang 55+";
+            if(sensitivityValue.Text!=s){sensitivityValue.Text=s;sensitivityValue.Invalidate();}
+        }
+        if(motionValue!=null&&!motionValue.IsDisposed) {
+            string m=MotionRate+" Hz";
+            if(motionValue.Text!=m){motionValue.Text=m;motionValue.Invalidate();}
+        }
+        if(zoomText!=null&&!zoomText.IsDisposed&&tr!=null) {
+            string z=tr.Zoom.ToString("0.00",Inv)+"×";
+            if(zoomText.Text!=z){zoomText.Text=z;zoomText.Invalidate();}
+        }
+    }
     void RefreshDiagnostics() {
-        if(diagLabel==null||diagLabel.IsDisposed||tr==null)return;
+        if(tr==null||diagCocok==null||diagCocok.IsDisposed)return;
         string stateKey=tr.State+"|"+tr.Info+"|"+(external??"");
         if(stateKey!=lastLoggedState) {
             lastLoggedState=stateKey;
             AddDebugLog(tr.State+" · "+tr.Info+(external!=""?" · "+external:""));
         }
-        if(currentTier=="expert") {
-            string diag=tr.State+" · Cocok "+Math.Round(tr.Score*100)+"% · Alt "+Math.Round(tr.AlternateScore*100)+"% · Bagian "+tr.PartsAgreed+"/3 · Box "+(tr.Box.IsEmpty?"-":tr.Box.Width+"×"+tr.Box.Height)+" · View "+tr.View.X.ToString("0.00",Inv)+","+tr.View.Y.ToString("0.00",Inv)+" "+tr.View.Z.ToString("0.00",Inv)+"× · Goal "+tr.Goal.Z.ToString("0.00",Inv)+"×";
-            if(diagLabel.Text!=diag)diagLabel.Text=diag;
-            string cfg="Tahan "+((double)hold.Value).ToString("0.00",Inv)+" dtk · Kepekaan "+sensitivity.Text+" · Gerak "+MotionRate+" Hz\nDetail "+detail.Text+" · Zoom "+tr.Zoom.ToString("0.00",Inv)+"× · Ukuran "+(tr.KeepSubjectSize?"aktif":"mati")+" (maks "+AutoZoomMaxValue.ToString("0.00",Inv)+"×)";
-            if(diagConfig.Text!=cfg)diagConfig.Text=cfg;
+        UpdateTuningLabels();
+        if(diagLive!=null&&!diagLive.IsDisposed) {
+            string st=tr.State;
+            if(diagLive.Text!=st){diagLive.Text=st;diagLive.Invalidate();}
+            Color back,fore,dot;
+            if(st=="TRACKING"){back=GreenSoft;fore=Green;dot=Color.FromArgb(31,167,116);}
+            else if(st=="HOLD"||st=="DEGRADED"){back=Color.FromArgb(255,248,236);fore=Amber;dot=Color.FromArgb(216,146,44);}
+            else if(st=="LOST"){back=Color.FromArgb(253,240,243);fore=Danger;dot=Color.FromArgb(205,62,82);}
+            else {back=Color.FromArgb(243,242,248);fore=Slate;dot=Color.FromArgb(138,134,156);}
+            diagLive.BadgeBack=back;diagLive.BadgeFore=fore;diagLive.BadgeDotColor=dot;
         }
-        if(sceneInfo!=null) {
-            string scene=bind!=null?("Scene "+Binding.Scene+" tetap · Sumber: "+camera.Text+" · tanpa pindah scene"):"Scene CunTrack - Frame tetap · Demo offline · tanpa pindah scene";
-            if(sceneInfo.Text!=scene)sceneInfo.Text=scene;
+        string cocok=Math.Round(tr.Score*100)+"%";
+        string alt=Math.Round(tr.AlternateScore*100)+"%";
+        string bagian=tr.PartsAgreed+" / 3";
+        string box=tr.Box.IsEmpty?"-":tr.Box.Width+" × "+tr.Box.Height;
+        string view,goal;
+        if(shell!=null&&shell.ClientSize.Width<900) {
+            view=tr.View.X.ToString("0.00",Inv)+","+tr.View.Y.ToString("0.00",Inv)+" "+tr.View.Z.ToString("0.00",Inv)+"×";
+        } else {
+            view=tr.View.X.ToString("0.00",Inv)+", "+tr.View.Y.ToString("0.00",Inv)+" · "+tr.View.Z.ToString("0.00",Inv)+"×";
         }
+        goal=tr.Goal.Z.ToString("0.00",Inv)+"×";
+        if(diagCocok.Text!=cocok)diagCocok.Text=cocok;
+        if(diagAlt.Text!=alt)diagAlt.Text=alt;
+        if(diagState.Text!=tr.State)diagState.Text=tr.State;
+        if(diagBagian.Text!=bagian)diagBagian.Text=bagian;
+        if(diagBox.Text!=box)diagBox.Text=box;
+        if(diagView.Text!=view)diagView.Text=view;
+        if(diagGoal.Text!=goal)diagGoal.Text=goal;
     }
 }
 }

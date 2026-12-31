@@ -13,6 +13,7 @@ using System.Windows.Forms;
 namespace CunTrack {
 public sealed class Preview:Panel {
  public Bitmap Pic;public Rectangle Selection{get;set;} public Rectangle Tracking;public Window View=Window.Wide;public bool Drag,Overlay=true,HasWindow=false,SelectionEnabled=true;public bool Degraded=false;Point anchor;public event Action Began,Selected;
+ public string StatusText="",StatusNote=""; public Color StatusDotColor=Color.FromArgb(31,167,116);
  public Preview(){Dock=DockStyle.Fill;DoubleBuffered=true;BackColor=Color.FromArgb(25,33,40);Cursor=Cursors.Cross;}
  RectangleF Dest{get{if(Pic==null)return Rectangle.Empty;float s=Math.Min((float)Width/Pic.Width,(float)Height/Pic.Height);return new RectangleF((Width-Pic.Width*s)/2,(Height-Pic.Height*s)/2,Pic.Width*s,Pic.Height*s);}}
  Point ImagePt(Point p){var r=Dest;return new Point(Math.Max(0,Math.Min(Pic.Width-1,(int)((p.X-r.Left)/r.Width*Pic.Width))),Math.Max(0,Math.Min(Pic.Height-1,(int)((p.Y-r.Top)/r.Height*Pic.Height))));}
@@ -113,7 +114,40 @@ public sealed class Preview:Panel {
         g.Restore(saved);
     }
 
- protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);if(Pic==null)return;var g=e.Graphics;var r=Dest;g.InterpolationMode=InterpolationMode.HighQualityBilinear;if(Pic==simulation)PaintDemo(g,r);else g.DrawImage(Pic,r);
+ void PaintStatus(Graphics g) {
+  if(Width<120||Height<90)return;
+  float sc=Math.Max(0.58f,Math.Min(1.15f,Math.Min(Width/820f,Height/461f)));
+  g.SmoothingMode=SmoothingMode.AntiAlias;
+  if(!String.IsNullOrEmpty(StatusText)) {
+    using(var f=new Font("Segoe UI Semibold",Math.Max(9f,13f*sc),GraphicsUnit.Pixel)) {
+      int tw=TextRenderer.MeasureText(StatusText,f,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width;
+      int ph=Math.Max(24,(int)Math.Round(34*sc)),dot=Math.Max(6,(int)Math.Round(8*sc)),gap=Math.Max(6,(int)Math.Round(9*sc));
+      int pw=Math.Max(64,dot+gap+tw+Math.Max(14,(int)Math.Round(16*sc)));
+      int px=Math.Max(10,(int)Math.Round(18*sc)),py=Math.Max(10,(int)Math.Round(18*sc));
+      var pill=new Rectangle(px,py,Math.Min(pw,Width-px*2),ph);
+      using(var path=StudioButton.Round(pill,ph/2))
+      using(var b=new SolidBrush(Color.FromArgb(178,16,18,32)))
+      using(var p=new Pen(Color.FromArgb(52,255,255,255))){g.FillPath(b,path);g.DrawPath(p,path);}
+      int dx=pill.Left+Math.Max(9,(int)Math.Round(13*sc)),dy=pill.Top+(pill.Height-dot)/2;
+      using(var db=new SolidBrush(StatusDotColor))g.FillEllipse(db,dx,dy,dot,dot);
+      TextRenderer.DrawText(g,StatusText,f,new Rectangle(dx+dot+gap,pill.Top,Math.Max(4,pill.Right-(dx+dot+gap)-10),pill.Height),Color.White,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
+    }
+  }
+  if(!String.IsNullOrEmpty(StatusNote)) {
+    float np=Math.Max(9f,11.5f*sc);
+    using(var f=new Font("Segoe UI",np,GraphicsUnit.Pixel)) {
+      int maxW=Math.Max(80,Width-(int)Math.Round(36*sc));
+      int nh=Math.Max(24,(int)Math.Round(30*sc));
+      var bar=new Rectangle((int)Math.Round(18*sc),Height-nh-Math.Max(10,(int)Math.Round(16*sc)),Math.Min(maxW,Width-Math.Max(20,(int)Math.Round(36*sc))),nh);
+      using(var path=StudioButton.Round(bar,9))
+      using(var b=new SolidBrush(Color.FromArgb(184,16,18,32)))
+      using(var p=new Pen(Color.FromArgb(48,255,255,255))){g.FillPath(b,path);g.DrawPath(p,path);}
+      TextRenderer.DrawText(g,StatusNote,f,new Rectangle(bar.Left+10,bar.Top,Math.Max(10,bar.Width-20),bar.Height),Color.FromArgb(244,243,250),TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
+    }
+  }
+ }
+ protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);var g=e.Graphics;if(Pic!=null)PaintCamera(g);PaintStatus(g);}
+ void PaintCamera(Graphics g){var r=Dest;g.InterpolationMode=InterpolationMode.HighQualityBilinear;if(Pic==simulation)PaintDemo(g,r);else g.DrawImage(Pic,r);
  if(!Overlay)return;
  float s=r.Width/Pic.Width;
  if(HasWindow) {
@@ -150,18 +184,24 @@ public sealed class Preview:Panel {
 }
 public sealed partial class AppForm:Form {
  Preview pane=new Preview(); TextBox camera=new TextBox{Width=145,ReadOnly=true},pwd=new TextBox{Width=110,UseSystemPasswordChar=true};NumericUpDown port=new NumericUpDown{Minimum=1,Maximum=65535,Value=4455,Width=72};
- Button connect, disconnect, start, pause,wide,restore, demo;Label status;TrackBar zoom=new ZoomBar{Minimum=110,Maximum=200,Value=150,TickFrequency=10,Width=90,Height=35,AutoSize=false};Label zoomText;ComboBox detail=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=112};ComboBox motionRate=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=85};ComboBox sensitivity=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=126};NumericUpDown hold=new NumericUpDown{Minimum=.75M,Maximum=10M,Value=2.4M,DecimalPlaces=2,Increment=.25M,Width=68};
- Controller tr=new Controller{HoldSeconds=2.4,ExternalMotion=true}; SocketObs socket;Binding bind;bool demoMode=true,busy=false,selecting=false,closing=false;int epoch=0,tick=0;string external="";Timer timer=new Timer{Interval=10}; Stopwatch clock=Stopwatch.StartNew();double last,lastCaptureStarted,nextDetect,nextMotion,lastMotion;public int MotionRate{get{return motionRate.SelectedIndex==0?15:motionRate.SelectedIndex==1?24:30;}} public double AutoZoomMaxValue{get{return autoZoomMax.SelectedIndex==0?1.5:autoZoomMax.SelectedIndex==1?1.75:2.0;}} 
+ TrackBar zoom=new ZoomBar{Minimum=110,Maximum=200,Value=150,TickFrequency=10,Width=90,Height=22,AutoSize=false,TickStyle=TickStyle.None,BackColor=Color.White};
+ ComboBox detail=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=112};
+ ZoomBar motionRate=new ZoomBar{Minimum=0,Maximum=2,Value=2,SmallChange=1,LargeChange=1,TickStyle=TickStyle.None,AutoSize=false,BackColor=Color.White};
+ ZoomBar sensitivity=new ZoomBar{Minimum=0,Maximum=2,Value=1,SmallChange=1,LargeChange=1,TickStyle=TickStyle.None,AutoSize=false,BackColor=Color.White};
+ NumericUpDown hold=new NumericUpDown{Minimum=.75M,Maximum=10M,Value=2.4M,DecimalPlaces=2,Increment=.25M,Width=68};
+ Controller tr=new Controller{HoldSeconds=2.4,ExternalMotion=true}; SocketObs socket;Binding bind;bool demoMode=true,busy=false,selecting=false,closing=false;int epoch=0,tick=0;string external="";Timer timer=new Timer{Interval=10}; Stopwatch clock=Stopwatch.StartNew();double last,lastCaptureStarted,nextDetect,nextMotion,lastMotion;public int MotionRate{get{return motionRate.Value==0?15:motionRate.Value==1?24:30;}} public double AutoZoomMaxValue{get{return autoZoomValue;}} 
  public AppForm():this(false){}
  public AppForm(bool autostart){
  autostartLaunch=autostart;InitServices();
  BuildStudio();
- InitUpdateUi();
  camera.Text="Otomatis";detail.Items.AddRange(new object[]{"320 standar","480 detail"});detail.SelectedIndex=0;
-autoZoomMax.Items.AddRange(new object[]{"1,50×","1,75×","2,00×"});autoZoomMax.SelectedIndex=2;autoZoomMax.SelectedIndexChanged+=(o,e)=>{tr.KeepSizeMaxZoom=AutoZoomMaxValue;};
  tips.SetToolTip(detail,"320 standar: preview 960 px. 480 detail: preview 1280 px. Maksimal sesuai ukuran sumber.");
- motionRate.Items.AddRange(new object[]{"15 Hz","24 Hz","30 Hz"});motionRate.SelectedIndex=2;motionRate.SelectedIndexChanged+=(o,e)=>{nextMotion=0;lastMotion=0;};sensitivity.Items.AddRange(new object[]{"Ketat 62+","Seimbang 55+","Toleran 50+"});sensitivity.SelectedIndex=1;sensitivity.SelectedIndexChanged+=(o,e)=>tr.Sensitivity=sensitivity.SelectedIndex;
- zoom.ValueChanged+=(o,e)=>{tr.Zoom=zoom.Value/100.0;zoomText.Text=tr.Zoom.ToString("0.00")+"×";};zoomText.Text="1.50×";zoomText.Margin=new Padding(2,8,2,2);
+ tr.Sensitivity=sensitivity.Value;
+ motionRate.ValueChanged+=(o,e)=>{nextMotion=0;lastMotion=0;UpdateTuningLabels();};
+ sensitivity.ValueChanged+=(o,e)=>{tr.Sensitivity=sensitivity.Value;UpdateTuningLabels();};
+ zoom.ValueChanged+=(o,e)=>{tr.Zoom=zoom.Value/100.0;if(zoomText!=null){zoomText.Text=tr.Zoom.ToString("0.00")+"×";zoomText.Invalidate();}};
+ zoomText.Text="1.50×";
+ InitUpdateUi();
  pane.Began+=()=>{if(bind==null&&!demoMode)return;epoch++;selecting=true;tr.Pause();external="Gambar dijeda untuk memilih; tekan Kunci pilihan atau Tahan untuk batal.";RefreshUI();};
  pane.Selected+=()=>{RefreshUI();};timer.Tick+=async(o,e)=>await UpdateFrame();timer.Start();
  Shown+=async(o,e)=>{await UpdateFrame();};KeyDown+=(o,e)=>{
@@ -170,16 +210,20 @@ autoZoomMax.Items.AddRange(new object[]{"1,50×","1,75×","2,00×"});autoZoomMax
     string next=currentTier=="basic"?(e.KeyCode==Keys.Right?"advanced":"expert"):currentTier=="advanced"?(e.KeyCode==Keys.Right?"expert":"basic"):(e.KeyCode==Keys.Right?"basic":"advanced");
     SelectTier(next);(next=="advanced"?tierAdvanced:next=="expert"?tierExpert:tierBasic).Focus();e.SuppressKeyPress=true;return;
   }
-  if(e.KeyCode==Keys.Space&&!onTier&&!(ActiveControl is TextBox)&&!(ActiveControl is NumericUpDown)){e.SuppressKeyPress=true;Pause();}
+  if(e.KeyCode==Keys.Enter&&ActiveControl is Button&&((Button)ActiveControl).Enabled){e.SuppressKeyPress=true;((Button)ActiveControl).PerformClick();return;}
+  if(e.KeyCode==Keys.Space){
+    if(ActiveControl is Button||ActiveControl is TextBox||ActiveControl is NumericUpDown||ActiveControl is ComboBox||ActiveControl is TrackBar)return;
+    e.SuppressKeyPress=true;Pause();return;
+  }
   if(e.KeyCode==Keys.Escape){e.SuppressKeyPress=true;Pause();}
 };
  FormClosing+=(o,e)=>{closing=true;epoch++;timer.Stop();CleanupUpdates();if(socket!=null){socket.Dispose();socket=null;}};RefreshUI();}
  void RefreshUI(){if(closing)return;ShowStatus();RefreshDiagnostics();SyncTabStops();
  connect.Enabled=bind==null&&!busy;disconnect.Enabled=bind!=null||socket!=null;port.Enabled=pwd.Enabled=detail.Enabled=bind==null&&socket==null;bool capable=demoMode||(bind!=null&&bind.CanTrack);pane.SelectionEnabled=capable;pane.Cursor=capable?Cursors.Cross:Cursors.Default;start.Enabled=capable&&selecting&&!pane.Selection.IsEmpty;
  pause.Enabled=wide.Enabled=capable;restore.Enabled=bind!=null&&bind.CanTrack;pane.View=tr.View;if(demoMode)pane.HasWindow=true;pane.Degraded=tr.State=="DEGRADED";pane.Tracking=(tr.State=="TRACKING"||tr.State=="DEGRADED")? (pane.Pic==null?Rectangle.Empty:Project(tr.Box,AnalysisSize(pane.Pic),pane.Pic.Size)):Rectangle.Empty;pane.Invalidate();int pacing=tr.MotionPending&&!selecting?10:125;if(timer.Interval!=pacing)timer.Interval=pacing;}
- void Wipe(){pane.HasWindow=false;epoch++;selecting=false;tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.SelectedIndex<0?1:sensitivity.SelectedIndex,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize,KeepSizeMaxZoom=AutoZoomMaxValue};pane.Selection=Rectangle.Empty;pane.Tracking=Rectangle.Empty;pane.SetImage(null);last=lastCaptureStarted=nextDetect=nextMotion=lastMotion=0;}
+ void Wipe(){pane.HasWindow=false;epoch++;selecting=false;tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.Value,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize,KeepSizeMaxZoom=AutoZoomMaxValue};pane.Selection=Rectangle.Empty;pane.Tracking=Rectangle.Empty;pane.SetImage(null);last=lastCaptureStarted=nextDetect=nextMotion=lastMotion=0;}
  void Detach(bool showDemo){Wipe();if(socket!=null){socket.Dispose();socket=null;}bind=null;camera.Text="Otomatis";demoMode=showDemo;external=showDemo?"Simulasi saja. Tarik kotak pada figur baju hijau.":"Terputus. Frame terakhir di OBS tidak diubah.";RefreshUI();}
- public void ExportDemo(string path){timer.Stop();ShowInTaskbar=false;Opacity=0;ClientSize=new Size(520,600);Show();PerformLayout();int x=125,y=67;using(var b=Demo.Frame(x,y,true,230)){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));for(int i=0;i<16;i++){tr.Tick(new Pixels(b),.125);for(int j=0;j<4;j++)tr.AdvanceMotion(.03125);}pane.SetImage(new Bitmap(b));pane.DemoPose(pane.Pic,x,y,true,230);}external="Contoh sintetis: figur hijau dikunci. Bagian di dalam garis putih yang ditayangkan.";RefreshUI();shell.PerformLayout();using(var shot=new Bitmap(shell.Width,shell.Height)){shell.DrawToBitmap(shot,new Rectangle(0,0,shot.Width,shot.Height));shot.Save(path,System.Drawing.Imaging.ImageFormat.Png);}Hide();}
+ public void ExportDemo(string path){timer.Stop();ShowInTaskbar=false;Opacity=0;ClientSize=new Size(900,650);Show();PerformLayout();ArrangeStudio();int x=125,y=67;using(var b=Demo.Frame(x,y,true,230)){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));for(int i=0;i<16;i++){tr.Tick(new Pixels(b),.125);for(int j=0;j<4;j++)tr.AdvanceMotion(.03125);}pane.SetImage(new Bitmap(b));pane.DemoPose(pane.Pic,x,y,true,230);}external="Contoh sintetis: figur hijau dikunci. Bagian di dalam garis putih yang ditayangkan.";RefreshUI();shell.PerformLayout();using(var shot=new Bitmap(shell.Width,shell.Height)){shell.DrawToBitmap(shot,new Rectangle(0,0,shot.Width,shot.Height));shot.Save(path,System.Drawing.Imaging.ImageFormat.Png);}Hide();}
  Candidate Choose(System.Collections.Generic.List<Candidate> candidates){Candidate suggested=Binding.Obvious(candidates);
  if(suggested!=null)return suggested;if(candidates.Count==0)throw new Exception("Tidak ada sumber kamera/video langsung yang terlihat di scene CunTrack - Frame. Tambahkan kamera yang sudah ada (Add Existing), hidupkan ikon mata, lalu coba lagi.");
  using(var dlg=new Form{Text="Pilih sumber kamera",StartPosition=FormStartPosition.CenterParent,Size=new Size(520,320),Padding=new Padding(16,0,16,0),Icon=Icon,MinimumSize=new Size(470,280),BackColor=Paper,ForeColor=Ink,Font=Font,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false}){
