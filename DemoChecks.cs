@@ -24,6 +24,10 @@ class DemoChecks {
     [STAThread] public static int Main() {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        string qaDir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"AB-Track-QA-Demo-"+System.Diagnostics.Process.GetCurrentProcess().Id);
+        System.IO.Directory.CreateDirectory(qaDir);
+        AppSettings.OverridePath=System.IO.Path.Combine(qaDir,"settings.json");
+        AutoStart.OverrideKeyPath="Software\\AB-Track-QA\\demo-"+System.Diagnostics.Process.GetCurrentProcess().Id;
         try {
             using(var f=new AppForm()) {
                 f.Show(); Application.DoEvents();
@@ -55,7 +59,7 @@ class DemoChecks {
                     p.HasWindow=true;
                     using(var g=Graphics.FromImage(p.Pic)) g.Clear(Color.White);
                     p.DrawToBitmap(b,new Rectangle(Point.Empty,b.Size));
-                    Check(b.GetPixel(p.Width/2-p.Height*4/5,p.Height/2).R<235 && b.GetPixel(p.Width/2,p.Height/2).R==255,"Area luar bingkai redup, isi tetap asli");
+                    Check(b.GetPixel(p.Width/12,p.Height/2).R<235 && b.GetPixel(p.Width/2,p.Height/2).R==255,"Area luar bingkai redup, isi tetap asli");
                 }
                 f.Close();
             }
@@ -68,8 +72,11 @@ class DemoChecks {
                     Check(dark>20,"Detail tracking terbaca pada ekspor demo");
                 }
             }
+            try{Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree("Software\\AB-Track-QA\\demo-"+System.Diagnostics.Process.GetCurrentProcess().Id,false);}catch{}
+            try{System.IO.Directory.Delete(qaDir,true);}catch{}
+            AppSettings.OverridePath=null;AutoStart.OverrideKeyPath=null;
             return 0;
-        } catch(Exception e) { Console.WriteLine("FAIL "+e.Message); return 1; }
+        } catch(Exception e) { Console.WriteLine("FAIL "+e.Message); try{Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree("Software\\AB-Track-QA\\demo-"+System.Diagnostics.Process.GetCurrentProcess().Id,false);}catch{} AppSettings.OverridePath=null;AutoStart.OverrideKeyPath=null; return 1; }
     }
 }
 

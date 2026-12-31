@@ -21,6 +21,9 @@ public sealed partial class AppForm {
     StudioButton obs, settings;
     Panel drawer;
     string lastNote;
+    bool advancedView;
+    StudioButton keepSize, autoStart, autoUpdate, checkUpdate, updateAction, cancelUpdate, advancedToggle, advancedBack;
+    Label updateStatus;
 
     static Label Caption(string name, string text, float size, bool strong) {
         return new Label {
@@ -58,6 +61,7 @@ public sealed partial class AppForm {
         try {
             if(drawer!=null)drawer.Visible=false;
             drawer=next;
+            if(drawer==options)SetAdvancedView(false);
             ArrangePreview(false);
             if(drawer!=null)drawer.Visible=true;
         } finally {shell.ResumeLayout(false);}
@@ -68,9 +72,33 @@ public sealed partial class AppForm {
         pane.Invalidate();
     }
 
+    void ShowAdvanced(bool on) {
+        SetAdvancedView(on);
+        ArrangeStudio();
+        options.Invalidate(true);
+    }
+    void SetAdvancedView(bool on) {
+        advancedView=on;
+        foreach(var c in new Control[]{hold,holdSlider,keepSize,autoStart,autoUpdate,checkUpdate,advancedToggle,updateStatus}) {
+            c.Visible=!on;
+            var lab=options.Controls[c.Name+"Label"];
+            if(lab!=null)lab.Visible=!on;
+        }
+        foreach(var c in new Control[]{sensitivity,motionRate,detail}) {
+            c.Visible=on;
+            var lab=options.Controls[c.Name+"Label"];
+            if(lab!=null)lab.Visible=on;
+        }
+        restore.Visible=on;
+        advancedBack.Visible=on;
+        if(on){updateAction.Visible=false;cancelUpdate.Visible=false;}
+        else if(updateStatus!=null) SyncUpdateControls();
+        options.Invalidate(true);
+    }
+
     void ArrangePreview(bool resize) {
         int m=U(164),r=shell.Width-U(35),span=r-m;
-        int y=drawer==network?U(551):drawer==options?U(449):U(235);
+        int y=drawer==network?U(551):drawer==options?U(592):U(235);
         int bottom=shell.Height-U(403);
         home.Selected=drawer!=options;
         sideSettings.Selected=drawer==options;
@@ -109,7 +137,7 @@ public sealed partial class AppForm {
     }
 
     void BuildStudio() {
-        Text="AB Track 0.8.3 | Kamera ibadah";
+        Text="AB Track "+AppInfo.Version+" | Kamera ibadah";
         Font=new Font("Segoe UI",10);
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         ForeColor=Ink;
@@ -149,6 +177,22 @@ public sealed partial class AppForm {
         pause=ButtonFor("pause","Tahan (Spasi)",Pause,false,"pause");
         wide=ButtonFor("wide","Lebar",()=>Manual(false),false,"wide");
         restore=ButtonFor("restore","Transform awal",()=>Manual(true),false,"reset");
+        keepSize=ButtonFor("keepSize","Pertahankan ukuran subjek",null,false,"");
+        autoStart=ButtonFor("autoStart","Mulai otomatis",null,false,"");
+        autoUpdate=ButtonFor("autoUpdate","Pembaruan otomatis",null,false,"");
+        checkUpdate=ButtonFor("checkUpdate","Cek pembaruan",()=>StartUpdateCheck(true),false,"reset");
+        updateAction=ButtonFor("updateAction","Unduh pembaruan",()=>OnUpdateAction(),false,"");
+        cancelUpdate=ButtonFor("cancelUpdate","Batal",()=>CancelUpdateDownload(),false,"");
+        advancedToggle=ButtonFor("advancedToggle","Lanjutan",()=>ShowAdvanced(true),false,"");
+        advancedBack=ButtonFor("advancedBack","Kembali",()=>ShowAdvanced(false),false,"");
+        foreach(var t in new[]{keepSize,autoStart,autoUpdate}) { t.ToggleStyle=true; t.Click+=(s,e)=>OnToggleChanged((StudioButton)s); }
+        keepSize.AccessibleName="Pertahankan ukuran subjek";
+        autoStart.AccessibleName="Mulai otomatis saat login Windows";
+        autoUpdate.AccessibleName="Pembaruan otomatis";
+        updateStatus=Caption("updateStatus","",8.0f,false);
+        updateAction.Visible=false;
+        cancelUpdate.Visible=false;
+        advancedBack.Visible=false;
         tips.SetToolTip(restore,"Pulihkan transform saat terhubung. Gunakan sebelum Putus.");
         tips.SetToolTip(pause,"Hentikan gerak di posisi ini dengan Spasi atau Esc.");
         tips.SetToolTip(start,"Tarik kotak di kepala dan dada pembicara, lalu kunci.");
@@ -181,7 +225,7 @@ public sealed partial class AppForm {
         Field(options,motionRate,"motion","Gerak",339,100);
         Field(network,port,"port","Port lokal",30,94);
         Field(network,pwd,"password","Password WebSocket",139,169);
-        Field(network,detail,"detail","Detail tracking",322,133);
+        Field(options,detail,"detail","Detail tracking",322,133);
         pwd.UseSystemPasswordChar=true;
         pwd.BorderStyle=BorderStyle.None;
         port.BorderStyle=BorderStyle.None;
@@ -198,8 +242,9 @@ public sealed partial class AppForm {
         connect=ButtonFor("connect","Hubungkan",ConnectNow,true,"link");
         sourceLabel=Caption("sourceLabel","Sumber OBS",8.6f,true);
         network.Controls.AddRange(new Control[]{sourceLabel,camera,demo,disconnect,connect});
+        options.Controls.AddRange(new Control[]{keepSize,autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,advancedToggle,advancedBack,updateStatus,restore});
         shell.Controls.AddRange(new Control[]{title,subtitle,detection,obs,settings,network,options,connection,tracking,match,
-            analysis,pane,status,start,pause,wide,zoomLabel,zoom,zoomText,restore,footer,noteRate,credit});
+            analysis,pane,status,start,pause,wide,zoomLabel,zoom,zoomText,footer,noteRate,credit});
         network.Paint+=PaintCard;
         options.Paint+=PaintCard;
         InstallChrome();
@@ -279,7 +324,7 @@ public sealed partial class AppForm {
     }
 
     void About() {
-        MessageBox.Show(this,"AB Track 0.8.3\r\nCamera Tracking untuk OBS\r\nDibuat oleh Joel Hukubun\r\n\r\nSpasi atau Esc menahan bingkai saat jendela aktif.\r\nGunakan Transform awal sebelum Putus untuk memulihkan posisi kamera.",
+        MessageBox.Show(this,"AB Track "+AppInfo.Version+"\r\nCamera Tracking untuk OBS\r\nDibuat oleh Joel Hukubun\r\n\r\nSpasi atau Esc menahan bingkai saat jendela aktif.\r\nGunakan Transform awal sebelum Putus untuk memulihkan posisi kamera.",
             "Tentang AB Track",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
 
@@ -347,6 +392,7 @@ public sealed partial class AppForm {
             if(c==connection)probe="TIDAK TERHUBUNG";
             if(c==footer)probe="Gerak: 30 Hz";
             int room=w-(c==detection?U(34):0);
+            if(c is StudioButton && ((StudioButton)c).ToggleStyle)room=Math.Max(30,w-Math.Max(26,c.Height*3/2));
             if(c is Label && c!=status && c!=zoomText && probe.Length>0) {
                 while(px>9 && TextRenderer.MeasureText(probe,Face(px,weight)).Width>room)px--;
             }
@@ -381,20 +427,31 @@ public sealed partial class AppForm {
         Place(intro,m-U(3),U(201),span,U(36),22,0);
         ArrangePreview(true);
         network.SetBounds(m,U(287),span,U(240));
-        options.SetBounds(m,U(287),span,U(140));
+        options.SetBounds(m,U(287),span,U(272));
+        int ox=U(43);
+        int portW=U(340),pwdX=ox+portW+U(24),pwdW=span-ox-portW-U(24)-U(30);
+        PutField(network,port,ox,portW);
+        PutField(network,pwd,pwdX,pwdW);
+        PutField(options,hold,ox,U(360));
         int part=(span-U(130))/4;
-        int x1=U(83),x2=U(324)+(span-U(990))/4,x3=span-U(299)-(span-U(990))/4;
-        PutField(network,port,x1,x2-U(42)-x1);
-        PutField(network,pwd,x2,x3-U(37)-x2);
-        PutField(network,detail,x3,span-U(38)-x3);
-        PutField(options,sensitivity,U(43),part);
-        int holdX=U(81)+part, motionX=span-U(32)-part;
-        PutField(options,hold,holdX,motionX-U(38)-holdX);
+        int ax1=ox, ax2=ox+part+U(22), ax3=ox+2*(part+U(22));
+        PutField(options,sensitivity,ax1,part);
+        PutField(options,motionRate,ax2,part);
+        PutField(options,detail,ax3,part);
+        restore.SetBounds(ox,U(170),U(260),U(52));
+        advancedBack.SetBounds(span-U(38)-U(180),U(170),U(180),U(52));
+        keepSize.SetBounds(ox+U(360)+U(24),U(54),span-U(360)-U(24)-U(43)-U(38),U(48));
+        autoStart.SetBounds(ox,U(112),U(465),U(48));
+        autoUpdate.SetBounds(ox+U(485),U(112),span-U(485)-U(43)-U(38),U(48));
+        Place(updateStatus,ox,U(168),span-U(80),U(34),19,0);
+        checkUpdate.SetBounds(ox,U(208),U(230),U(46));
+        updateAction.SetBounds(ox+U(242),U(208),U(300),U(46));
+        cancelUpdate.SetBounds(ox+U(554),U(208),U(130),U(46));
+        advancedToggle.SetBounds(span-U(38)-U(150),U(208),U(150),U(46));
         int right=hold.Right;
         hold.Width=Math.Max(49,U(108));
         hold.Left=right-hold.Width;
-        holdSlider.SetBounds(holdX+U(9),U(63),hold.Left-holdX-U(17),U(42));
-        PutField(options,motionRate,motionX,part);
+        holdSlider.SetBounds(ox+U(9),U(63),hold.Left-ox-U(17),U(42));
         int block=span-U(618);
         Place(sourceLabel,U(87),U(149),block-U(92),U(33),21,1);
         Place(camera,U(89),U(183),block-U(96),U(34),20,0);
@@ -407,9 +464,9 @@ public sealed partial class AppForm {
         Place(pause,m+a+U(29),bottom+U(111),a+U(4),U(72),22,1);
         Place(wide,m+2*a+U(45),bottom+U(111),span-2*a-U(43),U(72),22,1);
         Place(zoomLabel,m-U(4),bottom+U(209),U(98),U(58),22,1);
-        zoom.SetBounds(m+U(86),bottom+U(211),span-U(507),U(62));
-        Place(zoomText,r-U(405),bottom+U(218),U(105),U(50),22,1);
-        Place(restore,r-U(272),bottom+U(209),U(275),U(64),21,0);
+        zoom.SetBounds(m+U(86),bottom+U(211),span-U(390),U(62));
+        Place(zoomText,r-U(255),bottom+U(218),U(105),U(50),22,1);
+        // Transform awal lives in Setelan > Lanjutan.
         Place(footer,m+U(48),h-U(86),U(136),U(43),18,0);
         Place(noteRate,m+U(255),h-U(86),U(256),U(43),18,0);
         Place(credit,r-U(286),h-U(86),U(285),U(43),18,0);
@@ -540,7 +597,7 @@ public sealed partial class AppForm {
         }
         return bounds;
     }
-    void DrawCard(Panel panel,Graphics g) {
+    void DrawCard(Panel panel,Graphics g) { // painter
 
         g.SmoothingMode=SmoothingMode.AntiAlias;
         Tint(g,new Rectangle(0,0,panel.Width-1,panel.Height-1),U(19),Color.FromArgb(250,249,255),Color.FromArgb(237,239,255),Stroke);
@@ -548,11 +605,16 @@ public sealed partial class AppForm {
             using(var p=new Pen(Stroke))g.DrawLine(p,U(34),U(131),panel.Width-U(30),U(131));
             Symbol(g,"camera",U(34),U(160),35,Ink);
         }
-        foreach(Control f in panel==network?new Control[]{port,pwd,detail}:new Control[]{sensitivity,hold,motionRate}) {
+        DrawFields(panel,g,panel==network?new Control[]{port,pwd}:new Control[]{sensitivity,hold,motionRate,detail});
+    }
+    void DrawFields(Panel panel,Graphics g,Control[] fields) {
+        foreach(Control f in fields) {
+            if(!f.Visible)continue;
             var lab=panel.Controls[f.Name+"Label"];
-            var rect=new Rectangle(lab.Left+U(4),U(59),lab.Width-U(6),U(50));
+            if(lab==null||!lab.Visible)continue;
+            var rect=new Rectangle(lab.Left+U(4),lab.Top+U(42),lab.Width-U(6),U(50));
             Tint(g,rect,U(10),Color.White,Color.FromArgb(251,250,255),(f.Focused || f==hold && holdSlider.Focused)?Blue:Color.FromArgb(197,194,220));
-            Symbol(g,f==port?"link":f==pwd?"lock":f==detail?"layers":"sliders",lab.Left-U(36),U(24),23,Slate);
+            Symbol(g,f==port?"link":f==pwd?"lock":f==detail?"layers":"sliders",lab.Left-U(36),lab.Top+U(7),23,Slate);
         }
     }
     void PaintPresence(object sender,PaintEventArgs e) {
@@ -565,7 +627,8 @@ public sealed partial class AppForm {
         UpdatePresence();
         presenceTimer.Tick+=(s,e)=>UpdatePresence();
         presenceTimer.Start();
-        ToggleDrawer(network);
+        SetAdvancedView(false);
+        ToggleDrawer(null);
     }
 
     void UpdatePresence() {
@@ -645,6 +708,7 @@ public sealed partial class AppForm {
 }
 internal sealed class StudioButton : Button {
     internal bool Primary;
+    internal bool ToggleStyle, Checked;
     internal string Glyph;
     bool hot, down;
     public StudioButton() {
@@ -662,6 +726,7 @@ internal sealed class StudioButton : Button {
     protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=down=false;Invalidate();}
     protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);down=e.Button==MouseButtons.Left;Invalidate();}
     protected override void OnMouseUp(MouseEventArgs e){down=false;base.OnMouseUp(e);Invalidate();}
+    protected override void OnClick(EventArgs e){if(ToggleStyle&&Enabled){Checked=!Checked;Invalidate();}base.OnClick(e);}
 
     internal static GraphicsPath Round(Rectangle r,int radius) {
         var path=new GraphicsPath();
@@ -741,6 +806,27 @@ internal sealed class StudioButton : Button {
         }
     }
 
+    void PaintToggle(Graphics g) {
+        bool on=Checked;
+        Color ink=Enabled?(on?Color.FromArgb(54,29,120):Color.FromArgb(43,36,74)):Color.FromArgb(100,96,133);
+        int z=Math.Max(1,Height/32);
+        var r=new Rectangle(z,z,Width-2*z-1,Height-2*z-1);
+        Color top=on?Color.FromArgb(238,231,255):Color.White,end=on?Color.FromArgb(222,210,252):Color.FromArgb(241,240,252);
+        if(hot&&Enabled)end=on?Color.FromArgb(210,196,250):Color.FromArgb(227,216,255);
+        if(down)top=end;
+        using(var path=Round(r,Math.Max(4,Height/4)))
+        using(var fill=new LinearGradientBrush(r,top,end,42f))
+        using(var pen=new Pen(on?Color.FromArgb(139,96,235):Color.FromArgb(202,198,225))){g.FillPath(fill,path);g.DrawPath(pen,path);}
+        int sw=Math.Max(24,Height*52/100),sh=Math.Max(12,Height*44/100),sx=Width-sw-z-Math.Max(4,Height/8),sy=(Height-sh)/2;
+        using(var track=Round(new Rectangle(sx,sy,sw,sh),sh/2))
+        using(var tb=new SolidBrush(on?Color.FromArgb(122,72,230):Color.FromArgb(196,194,216)))g.FillPath(tb,track);
+        int knob=Math.Max(8,sh-4),kx=on?sx+sw-knob-2:sx+2;
+        using(var kb=new SolidBrush(Color.White))g.FillEllipse(kb,kx,sy+2,knob,knob);
+        int tw=Math.Max(20,sx-z-Math.Max(5,Height/8));
+        TextRenderer.DrawText(g,Text,Font,new Rectangle(z+Math.Max(4,Height/8),0,tw,Height),ink,
+            TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(4,4,Width-8,Height-8),ink,BackColor);
+    }
     internal bool Selected;
     internal static void DrawGlyph(Graphics g,string name,int x,int y,int size,Color color) {
         var save=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(size/16f,size/16f);
@@ -750,6 +836,7 @@ internal sealed class StudioButton : Button {
     protected override void OnPaint(PaintEventArgs e) {
         var g=e.Graphics;
         g.SmoothingMode=SmoothingMode.AntiAlias;
+        if(ToggleStyle){PaintToggle(g);return;}
         bool side=Name.StartsWith("side");
         bool bare=Name=="close"||Name=="minimize";
         bool vivid=Primary && !side && Name!="obs" && Name!="settings";

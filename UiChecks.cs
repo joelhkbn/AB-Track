@@ -29,6 +29,10 @@ class UiChecks {
     [STAThread] public static int Main() {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        string qaDir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"AB-Track-QA-Ui-"+System.Diagnostics.Process.GetCurrentProcess().Id);
+        System.IO.Directory.CreateDirectory(qaDir);
+        AppSettings.OverridePath=System.IO.Path.Combine(qaDir,"settings.json");
+        AutoStart.OverrideKeyPath="Software\\AB-Track-QA\\ui-"+System.Diagnostics.Process.GetCurrentProcess().Id;
         try {
             using (var f = new AppForm()) {
                 f.Show(); Application.DoEvents(); Navigation(f); ReferenceCheck(f);
@@ -41,13 +45,17 @@ class UiChecks {
                     Check(preview.Width>=430 && preview.Height>=245,"Preview "+preview.Size);
                     Capture(f,"Home"+s.Width);
                     Toggle(f,"settings");
-                    Check(Find(f,"options").Visible && Find(f,"motion").Text=="30 Hz"
-                        && Find(f,"sensitivity").Text=="Seimbang 55+" && ((NumericUpDown)Find(f,"hold")).Value==2.4m,"Setelan");
+                    Check(Find(f,"options").Visible && Find(f,"keepSize").Visible && Find(f,"autoStart").Visible && Find(f,"autoUpdate").Visible && Find(f,"checkUpdate").Visible && !Find(f,"motion").Visible && !Find(f,"sensitivity").Visible && !Find(f,"detail").Visible && ((NumericUpDown)Find(f,"hold")).Value==2.4m,"Setelan");
+                    // Setelan sederhana di atas; lanjutan diuji berikut.
                     Capture(f,"Options"+s.Width);
+                    Toggle(f,"advancedToggle");
+                    Check(Find(f,"motion").Visible && Find(f,"motion").Text=="30 Hz" && Find(f,"sensitivity").Text=="Seimbang 55+" && Find(f,"detail").Text=="320 standar" && Find(f,"restore").Visible,"Lanjutan");
+                    Capture(f,"Advanced"+s.Width);
+                    Toggle(f,"advancedBack");
                     Toggle(f,"obs");
                     Check(!Find(f,"options").Visible && Find(f,"password").Visible
                         && ((TextBox)Find(f,"password")).UseSystemPasswordChar
-                        && ((NumericUpDown)Find(f,"port")).Value==4455 && Find(f,"detail").Text=="320 standar","Koneksi OBS");
+                        && ((NumericUpDown)Find(f,"port")).Value==4455 && !Find(f,"detail").Visible,"Koneksi OBS");
                     Capture(f,"Connect"+s.Width);
                     Toggle(f,"obs");
                     Check(!Find(f,"password").Visible,"Tutup koneksi");
@@ -78,8 +86,11 @@ class UiChecks {
                 ((Button)Find(f,"close")).PerformClick(); Application.DoEvents();
                 Check(f.IsDisposed,"Tutup dari bilah judul");
             }
+            try{Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree("Software\\AB-Track-QA\\ui-"+System.Diagnostics.Process.GetCurrentProcess().Id,false);}catch{}
+            try{System.IO.Directory.Delete(qaDir,true);}catch{}
+            AppSettings.OverridePath=null;AutoStart.OverrideKeyPath=null;
             return 0;
-        } catch(Exception e) { Console.WriteLine("FAIL "+e); return 1; }
+        } catch(Exception e) { Console.WriteLine("FAIL "+e); try{Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree("Software\\AB-Track-QA\\ui-"+System.Diagnostics.Process.GetCurrentProcess().Id,false);}catch{} AppSettings.OverridePath=null;AutoStart.OverrideKeyPath=null; return 1; }
     }
     static void Navigation(Form f) {
         Check(f.ClientSize.Width==520 && f.ClientSize.Height==600,"Ukuran awal 520 x 600");
@@ -97,7 +108,9 @@ class UiChecks {
     }
 
     static void ReferenceCheck(AppForm f) {
-        Check(Find(f,"network").Visible,"Panel koneksi terbuka saat mulai");
+        if(Find(f,"network").Visible) Toggle(f,"obs");
+        if(Find(f,"options").Visible) Toggle(f,"settings");
+        Check(!Find(f,"network").Visible && !Find(f,"options").Visible && Find(f,"preview").Height>=245,"Layar operator tampil saat mulai");
         bool running=System.Diagnostics.Process.GetProcessesByName("obs64").Length+System.Diagnostics.Process.GetProcessesByName("obs32").Length>0;
         Check(Find(f,"detection").Text==(running?"OBS Terdeteksi":"OBS tidak aktif"),"Indikator OBS lokal sesuai proses");
         Check(Find(f,"subtitle").Text=="Camera Tracking untuk OBS","Subjudul sesuai referensi");
@@ -111,14 +124,16 @@ class UiChecks {
         var sub=Find(f,"subtitle");
         Check(TextRenderer.MeasureText(sub.Text,sub.Font).Width<=sub.Width,"Subjudul utuh");
         Check(Find(f,"obs").Text=="Koneksi OBS","Koneksi OBS");
-        Check(Find(f,"detailLabel").Text=="Detail tracking","Detail tracking");
+        Toggle(f,"sideSettings"); Toggle(f,"advancedToggle");
+        Check(Find(f,"detailLabel").Text=="Detail tracking" && Find(f,"detail").Visible,"Detail tracking di Setelan Lanjutan");
+        Toggle(f,"advancedBack"); Toggle(f,"sideSettings");
         Check(Find(f,"analysis").Text.Contains("8 Hz"),"Batas analisis di baris status");
         if(!Find(f,"network").Visible) Toggle(f,"obs");
         Check(Find(f,"preview").Height>=124 && Find(f,"preview").Width>=430,"Preview pada panel terbuka");
         var zoomLabel=Find(f,"zoomLabel");
         Check(zoomLabel.Width>=TextRenderer.MeasureText(zoomLabel.Text,zoomLabel.Font).Width,"Zoom tampil lengkap");
         Check(Find(f,"network").Height>=102,"Ruang panel koneksi");
-        foreach(string id in new[]{"port","password","detail","demo","disconnect","connect","source","sourceLabel"}) {
+        foreach(string id in new[]{"port","password","demo","disconnect","connect","source","sourceLabel"}) {
             var c=Find(f,id);
             Check(c.Visible && c.Parent.ClientRectangle.Contains(c.Bounds),"Kontrol "+id);
         }

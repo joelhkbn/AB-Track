@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly:System.Reflection.AssemblyProduct("AB Track")]
 [assembly:System.Reflection.AssemblyDescription("Dibuat oleh Joel Hukubun")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) Joel Hukubun")]
-[assembly:System.Reflection.AssemblyVersion("0.8.3.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.8.3.0")]
+[assembly:System.Reflection.AssemblyVersion("0.8.4.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.8.4.0")]
 namespace CunTrack {
 public sealed class Preview:Panel {
  public Bitmap Pic;public Rectangle Selection{get;set;} public Rectangle Tracking;public Window View=Window.Wide;public bool Drag,Overlay=true,HasWindow=false,SelectionEnabled=true;public bool Degraded=false;Point anchor;public event Action Began,Selected;
@@ -152,8 +152,11 @@ public sealed partial class AppForm:Form {
  Preview pane=new Preview(); TextBox camera=new TextBox{Width=145,ReadOnly=true},pwd=new TextBox{Width=110,UseSystemPasswordChar=true};NumericUpDown port=new NumericUpDown{Minimum=1,Maximum=65535,Value=4455,Width=72};
  Button connect, disconnect, start, pause,wide,restore, demo;Label status;TrackBar zoom=new ZoomBar{Minimum=110,Maximum=200,Value=150,TickFrequency=10,Width=90,Height=35,AutoSize=false};Label zoomText;ComboBox detail=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=112};ComboBox motionRate=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=85};ComboBox sensitivity=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=126};NumericUpDown hold=new NumericUpDown{Minimum=.75M,Maximum=10M,Value=2.4M,DecimalPlaces=2,Increment=.25M,Width=68};
  Controller tr=new Controller{HoldSeconds=2.4,ExternalMotion=true}; SocketObs socket;Binding bind;bool demoMode=true,busy=false,selecting=false,closing=false;int epoch=0,tick=0;string external="";Timer timer=new Timer{Interval=10}; Stopwatch clock=Stopwatch.StartNew();double last,lastCaptureStarted,nextDetect,nextMotion,lastMotion;public int MotionRate{get{return motionRate.SelectedIndex==0?15:motionRate.SelectedIndex==1?24:30;}} 
- public AppForm(){
+ public AppForm():this(false){}
+ public AppForm(bool autostart){
+ autostartLaunch=autostart;InitServices();
  BuildStudio();
+ InitUpdateUi();
  camera.Text="Otomatis";detail.Items.AddRange(new object[]{"320 standar","480 detail"});detail.SelectedIndex=0;
  tips.SetToolTip(detail,"320 standar: preview 960 px. 480 detail: preview 1280 px. Maksimal sesuai ukuran sumber.");
  motionRate.Items.AddRange(new object[]{"15 Hz","24 Hz","30 Hz"});motionRate.SelectedIndex=2;motionRate.SelectedIndexChanged+=(o,e)=>{nextMotion=0;lastMotion=0;};sensitivity.Items.AddRange(new object[]{"Ketat 62+","Seimbang 55+","Toleran 50+"});sensitivity.SelectedIndex=1;sensitivity.SelectedIndexChanged+=(o,e)=>tr.Sensitivity=sensitivity.SelectedIndex;
@@ -161,11 +164,11 @@ public sealed partial class AppForm:Form {
  pane.Began+=()=>{if(bind==null&&!demoMode)return;epoch++;selecting=true;tr.Pause();external="Gambar dijeda untuk memilih; tekan Kunci pilihan atau Tahan untuk batal.";RefreshUI();};
  pane.Selected+=()=>{RefreshUI();};timer.Tick+=async(o,e)=>await UpdateFrame();timer.Start();
  Shown+=async(o,e)=>{await UpdateFrame();};KeyDown+=(o,e)=>{if(e.KeyCode==Keys.Space&&!(ActiveControl is TextBox)&&!(ActiveControl is NumericUpDown)){e.SuppressKeyPress=true;Pause();}if(e.KeyCode==Keys.Escape){e.SuppressKeyPress=true;Pause();}};
- FormClosing+=(o,e)=>{closing=true;epoch++;timer.Stop();if(socket!=null){socket.Dispose();socket=null;}};RefreshUI();}
+ FormClosing+=(o,e)=>{closing=true;epoch++;timer.Stop();CleanupUpdates();if(socket!=null){socket.Dispose();socket=null;}};RefreshUI();}
  void RefreshUI(){if(closing)return;ShowStatus();
  connect.Enabled=bind==null&&!busy;disconnect.Enabled=bind!=null||socket!=null;port.Enabled=pwd.Enabled=detail.Enabled=bind==null&&socket==null;bool capable=demoMode||(bind!=null&&bind.CanTrack);pane.SelectionEnabled=capable;pane.Cursor=capable?Cursors.Cross:Cursors.Default;start.Enabled=capable&&selecting&&!pane.Selection.IsEmpty;
  pause.Enabled=wide.Enabled=capable;restore.Enabled=bind!=null&&bind.CanTrack;pane.View=tr.View;if(demoMode)pane.HasWindow=true;pane.Degraded=tr.State=="DEGRADED";pane.Tracking=(tr.State=="TRACKING"||tr.State=="DEGRADED")? (pane.Pic==null?Rectangle.Empty:Project(tr.Box,AnalysisSize(pane.Pic),pane.Pic.Size)):Rectangle.Empty;pane.Invalidate();int pacing=tr.MotionPending&&!selecting?10:125;if(timer.Interval!=pacing)timer.Interval=pacing;}
- void Wipe(){pane.HasWindow=false;epoch++;selecting=false;tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.SelectedIndex<0?1:sensitivity.SelectedIndex,ExternalMotion=true};pane.Selection=Rectangle.Empty;pane.Tracking=Rectangle.Empty;pane.SetImage(null);last=lastCaptureStarted=nextDetect=nextMotion=lastMotion=0;}
+ void Wipe(){pane.HasWindow=false;epoch++;selecting=false;tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.SelectedIndex<0?1:sensitivity.SelectedIndex,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize};pane.Selection=Rectangle.Empty;pane.Tracking=Rectangle.Empty;pane.SetImage(null);last=lastCaptureStarted=nextDetect=nextMotion=lastMotion=0;}
  void Detach(bool showDemo){Wipe();if(socket!=null){socket.Dispose();socket=null;}bind=null;camera.Text="Otomatis";demoMode=showDemo;external=showDemo?"Simulasi saja. Tarik kotak pada figur baju hijau.":"Terputus. Frame terakhir di OBS tidak diubah.";RefreshUI();}
  public void ExportDemo(string path){timer.Stop();ShowInTaskbar=false;Opacity=0;ClientSize=new Size(520,600);Show();PerformLayout();int x=125,y=67;using(var b=Demo.Frame(x,y,true,230)){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));for(int i=0;i<16;i++){tr.Tick(new Pixels(b),.125);for(int j=0;j<4;j++)tr.AdvanceMotion(.03125);}pane.SetImage(new Bitmap(b));pane.DemoPose(pane.Pic,x,y,true,230);}external="Contoh sintetis: figur hijau dikunci. Bagian di dalam garis putih yang ditayangkan.";RefreshUI();shell.PerformLayout();using(var shot=new Bitmap(shell.Width,shell.Height)){shell.DrawToBitmap(shot,new Rectangle(0,0,shot.Width,shot.Height));shot.Save(path,System.Drawing.Imaging.ImageFormat.Png);}Hide();}
  Candidate Choose(System.Collections.Generic.List<Candidate> candidates){Candidate suggested=Binding.Obvious(candidates);
@@ -185,7 +188,7 @@ public sealed partial class AppForm:Form {
  var b=new Binding(s,choice){PreviewWidth=detail.SelectedIndex==1?1280:960};await b.Attach();if(g!=epoch||closing)return;
  using(var first=await b.Frame()){if(g!=epoch||closing)return;pane.SetImage(new Bitmap(first));}
  bind=b;tr.SeedView(b.InitialView());camera.Text=choice.Name;external=b.CanTrack?"OBS "+s.ServerVersion+" / "+choice.Name+" terhubung. Tarik kotak di pembicara untuk mulai.":"Gambar tersedia; tracking belum aktif. Rasio "+b.SW+"x"+b.SH+" vs kanvas "+b.CW+"x"+b.CH+" berbeda. Samakan rasio kamera dan kanvas di OBS."; }
- catch(Exception ex){if(g==epoch&&!closing){bool authed=s.Phase=="TERSAMBUNG";Detach(false);external=(authed?"Login berhasil; scene/sumber perlu diperiksa: ":"Tidak tersambung: ")+ex.Message;RefreshUI();MessageBox.Show(this,external,"AB Track 0.8.3 — bantuan koneksi",MessageBoxButtons.OK,MessageBoxIcon.Information);}}finally{busy=false;RefreshUI();}}
+ catch(Exception ex){if(g==epoch&&!closing){bool authed=s.Phase=="TERSAMBUNG";Detach(false);external=(authed?"Login berhasil; scene/sumber perlu diperiksa: ":"Tidak tersambung: ")+ex.Message;RefreshUI();MessageBox.Show(this,external,"AB Track "+AppInfo.Version+" — bantuan koneksi",MessageBoxButtons.OK,MessageBoxIcon.Information);}}finally{busy=false;RefreshUI();}}
  void Pause(){epoch++;selecting=false;pane.Selection=Rectangle.Empty;tr.Pause();external="Frame ditahan. Pilih kotak baru untuk lanjut.";RefreshUI();}
  // Use one OBS screenshot for the display and the matching analysis, so selection never trails the preview.
  Size AnalysisSize(Bitmap frame) {

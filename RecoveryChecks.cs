@@ -198,6 +198,10 @@ class RecoveryChecks {
     [STAThread] static int Main() {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        string qaDir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"AB-Track-QA-Recovery-"+System.Diagnostics.Process.GetCurrentProcess().Id);
+        System.IO.Directory.CreateDirectory(qaDir);
+        AppSettings.OverridePath=System.IO.Path.Combine(qaDir,"settings.json");
+        AutoStart.OverrideKeyPath="Software\\AB-Track-QA\\recovery-"+System.Diagnostics.Process.GetCurrentProcess().Id;
         Identity();
         Trace(1.5m);
         Trace(2.1m);
@@ -205,6 +209,9 @@ class RecoveryChecks {
         WideDemo();
         TraceEdge();
         TracePurple();
+        try{Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree("Software\\AB-Track-QA\\recovery-"+System.Diagnostics.Process.GetCurrentProcess().Id,false);}catch{}
+        try{System.IO.Directory.Delete(qaDir,true);}catch{}
+        AppSettings.OverridePath=null;AutoStart.OverrideKeyPath=null;
         return failures==0?0:1;
     }
 }

@@ -27,6 +27,7 @@ public class Controller {
  public string State="PAUSED"; public string Info="Pilih orangnya di preview.";
  public Window View=Window.Wide;public Window Goal=Window.Wide;public bool ExternalMotion=false;double panVX,panVY,zoomV;public Rectangle Box; public double Score; public double Zoom=1.5;
  public double AlternateScore,AnchorColor,AnchorParts;public int PartsAgreed;public double HoldSeconds=2.4;public int Sensitivity=1; // 0 strict, 1 balanced, 2 tolerant; independent of re-identification thresholds
+ public bool KeepSubjectSize=true;double sizeRefH,sizeRatio=1,sizeBand=1,sizeZoom=1.5;
  internal bool RequiresSelection {get{return ambiguityHold && (State=="HOLD" || State=="LOST");}}
  internal bool Confirming {get{return relockCount==1 && (State=="HOLD" || State=="LOST");}}
  public bool Armed{get{return State=="TRACKING"||State=="DEGRADED"||State=="HOLD"||State=="LOST";}}
@@ -146,10 +147,10 @@ public class Controller {
   r=Rectangle.Intersect(new Rectangle(0,0,f.W,f.H),r);
   if(r.Width<16||r.Height<20||r.Width>f.W*.58||r.Height>f.H*.92)throw new Exception("Kotak terlalu kecil atau besar. Pilih kepala dan dada satu orang saja.");
   var a=new Template();a.Read(f,r,1);if(a.Std<8.5)throw new Exception("Kotaknya terlalu polos. Sertakan kepala dan detail baju.");
-  anchor=a;adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lost=0;relockCount=0;relockBox=Rectangle.Empty;ambiguityHold=false;priorQuality=priorColor=1;weakSpan=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;AlternateScore=0;AnchorColor=0;stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;Emit=true;
+  anchor=a;adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lost=0;relockCount=0;relockBox=Rectangle.Empty;ambiguityHold=false;priorQuality=priorColor=1;weakSpan=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;AlternateScore=0;AnchorColor=0;stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;sizeRefH=r.Height;sizeRatio=1;sizeBand=1;sizeZoom=Clamp(Zoom,1.1,2.0);Emit=true;
  }
  public void Pause(){State="PAUSED";StopMotion();Info="Gerakan otomatis mati.";Emit=false;}
- public void Wide(){View=Goal=Window.Wide;panVX=panVY=zoomV=0;Box=Rectangle.Empty;State="PAUSED";Info="Frame lebar. Pilih orang untuk mulai lagi.";Emit=true;}
+ public void Wide(){View=Goal=Window.Wide;panVX=panVY=zoomV=0;Box=Rectangle.Empty;sizeRefH=0;sizeRatio=1;sizeBand=1;sizeZoom=Clamp(Zoom,1.1,2.0);State="PAUSED";Info="Frame lebar. Pilih orang untuk mulai lagi.";Emit=true;}
  public void TakeWide(){if(ExternalMotion){Goal=Window.Wide;panVX=panVY=zoomV=0;}else Wide();State="LOST";Info="Target hilang. Pilih ulang; tidak mencari orang baru.";}
  public void NoFrame(){Pause();Info="Preview putus. Frame ditahan; sambungkan dan pilih ulang.";}
  void Ease(Window aim,double dt){double gain=1-Math.Exp(-dt*4.5),move=Math.Max(.002,Math.Min(.16,.78*dt));double z=View.Z+Clamp((aim.Z-View.Z)*gain,-1.2*dt,1.2*dt);if(Math.Abs(z-aim.Z)<.001)z=aim.Z;double m=.5/z;double x=View.X+Clamp((aim.X-View.X)*gain,-move,move),y=View.Y+Clamp((aim.Y-View.Y)*gain,-move,move);View=new Window(Clamp(x,m,1-m),Clamp(y,m,1-m),z);}
@@ -424,8 +425,25 @@ public class Controller {
   if(!weak&&!localMatch&&stable>=4&&best.A>.84&&best.Quality>.88&&best.C>.80&&(!alt.Valid||best.Quality-alt.Quality>.045)){adapt.Read(f,Box,.06);}
   FrameTarget(dt,weak,dx);
  }
+ void UpdateSize(double dt) {
+  if(sizeRefH<=0)return;
+  double ratio=Clamp(sizeRefH/Math.Max(1.0,Box.Height),.35,2.85);
+  double gain=1-Math.Exp(-Math.Max(.005,dt)/.85);
+  sizeRatio+=(ratio-sizeRatio)*gain;
+  if(sizeBand<=0)sizeBand=1;
+  if(sizeRatio>sizeBand*1.07||sizeRatio<sizeBand/1.07)sizeBand=sizeRatio;
+  double desired=Clamp(Clamp(Zoom,1.1,2.0)*sizeBand,1.1,2.0);
+  double maxStep=.60*Math.Max(.005,dt);
+  sizeZoom=Clamp(sizeZoom+Clamp(desired-sizeZoom,-maxStep,maxStep),1.1,2.0);
+  if(Math.Abs(desired-sizeZoom)<.0015)sizeZoom=desired;
+ }
  void FrameTarget(double dt,bool weak,double dx) {
-  double z=Clamp(Zoom,1.1,2.0),m=.5/z,tx=Clamp((Box.X+.5*Box.Width)/w,m,1-m),ty=Clamp((Box.Y+.5*Box.Height)/h+.105/z,m,1-m);
+  double baseZoom=Clamp(Zoom,1.1,2.0),z=baseZoom;
+  if(KeepSubjectSize&&sizeRefH>0){
+   if(!weak&&State=="TRACKING")UpdateSize(dt);
+   z=Clamp(sizeZoom,1.1,2.0);
+  }
+  double m=.5/z,tx=Clamp((Box.X+.5*Box.Width)/w,m,1-m),ty=Clamp((Box.Y+.5*Box.Height)/h+.105/z,m,1-m);
   if(!weak && strongRun>=3 && Math.Abs(vx)>w*.045 && Math.Sign(vx)==Math.Sign(dx))
       tx=Clamp(tx+Clamp(vx*.075/w,-.021,.021),m,1-m);
   if(ExternalMotion){if(Math.Abs(tx-Goal.X)<.024)tx=Goal.X;if(Math.Abs(ty-Goal.Y)<.029)ty=Goal.Y;tx=Clamp(tx,m,1-m);ty=Clamp(ty,m,1-m);}else{if(Math.Abs(tx-View.X)<.024)tx=View.X;if(Math.Abs(ty-View.Y)<.029)ty=View.Y;}Aim(new Window(tx,ty,z),weak?dt*.5:dt);
