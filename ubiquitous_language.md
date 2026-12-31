@@ -1,4 +1,4 @@
-# AB Track 0.8.8
+# AB Track 0.8.9
 
 Istilah tampilan dan panduan operator di bawah ini berlaku untuk jendela utama dan dialog Pilih sumber kamera.
 
@@ -21,6 +21,7 @@ Istilah tampilan dan panduan operator di bawah ini berlaku untuk jendela utama d
 ## Preview dan kontrol
 
 - **Preview** menampilkan gambar sumber atau simulasi. **Bingkai tayang** adalah garis putih putus-putus yang menandai area hasil potong.
+- **Outline target aktual** adalah garis putus-putus berwarna di Preview yang mengelilingi kotak target pelacak: hijau untuk **LOCK/TRACKING**, kuning untuk **DEGRADED**, kuning pada kotak terakhir yang andal saat **HOLD**, dan tersembunyi saat **LOST**. Gaya, warna, dan pola putusnya berbeda dari **Bingkai tayang** putih; outline ini hanya digambar di Preview dan tidak pernah masuk output OBS.
 - **Kunci pilihan** mulai mengikuti pembicara dalam kotak yang ditarik operator.
 - **Tahan** menghentikan gerakan di posisi terakhir. **Esc** berlaku saat jendela aktif; **Spasi** juga menahan saat fokus di luar tombol/input. **Lebar** mengembalikan bingkai penuh.
 - **Zoom** mengatur pembesaran digital. Drawer **Setelan** (tombol roda gigi) memuat **Tahan (dtk)** (slider atau angka 0,75–10 detik, bawaan 2,40), **Detail tracking**, toggle **Mulai otomatis**, toggle **Pembaruan otomatis**, **Cek pembaruan**, status pembaruan, dan **Tentang**.
@@ -31,8 +32,8 @@ Istilah tampilan dan panduan operator di bawah ini berlaku untuk jendela utama d
 - **Dijeda · PAUSED** berarti gerakan otomatis berhenti, termasuk saat memilih target.
 - **Mengikuti target · TRACKING** berarti pelacak mengikuti target.
 - **Sinyal lemah · DEGRADED** berarti bukti visual melemah dan gerakan lebih hati-hati.
-- **Menunggu · HOLD** berarti pelacak menahan bingkai sementara untuk mencari target yang sama.
-- **Target hilang · LOST** berarti waktu menunggu habis. Saat tersambung, bingkai kembali lebar.
+- **Menunggu · HOLD** berarti pelacak menahan bingkai sementara untuk mencari target yang sama; outline kuning menandai kotak terakhir yang andal.
+- **Target hilang · LOST** berarti waktu menunggu habis; outline target disembunyikan. Saat tersambung, bingkai kembali lebar.
 - **Cocok** mengukur kecocokan visual dari 0 hingga 100. Skor ini tidak memastikan identitas.
 
 ## Panel dan diagnostik
@@ -50,9 +51,9 @@ Istilah tampilan dan panduan operator di bawah ini berlaku untuk jendela utama d
 ## Pembicara berjalan dan berputar
 
 - **Bingkai tayang** turun 5% dari tinggi hasil potong dibandingkan 0.8.2 untuk memberi ruang lebih banyak pada badan. Seluruh bingkai tetap di dalam gambar sumber.
-- **Putar badan** mengubah lebar tampilan pembicara saat ia beralih dari menghadap depan ke samping. Pelacak memeriksa arah gerak dan pola visual di sekitar target terkunci. Jika dua orang sama-sama cocok, HOLD tetap berlaku. Jika identitas ambigu, gunakan Kunci pilihan lagi.
+- **Putar badan** mengubah lebar tampilan pembicara saat ia beralih dari menghadap depan ke samping. Pelacak memeriksa arah gerak dan pola visual di sekitar target terkunci; konsensus patch terlihat dan mask foreground/torso-core menjaga identitas saat dada/muka atau badan tertutup mimbar, tanpa menjadikan mimbar/latar sebagai bukti lock. Jika dua orang sama-sama cocok, HOLD tetap berlaku. Jika identitas ambigu, gunakan Kunci pilihan lagi.
 - **Detail tracking** menentukan lebar gambar analisis. Pada sumber yang cukup besar, 320 standar memakai Preview selebar 960 piksel dan 480 detail memakai Preview selebar 1280 piksel. Preview dan analisis berasal dari satu gambar pada waktu yang sama. Resolusi keluaran OBS tidak diubah.
 - **WL** adalah pemimpin pujian yang dipilih operator dengan Kunci pilihan. Target tetap WL selama gerak, posisi dan tampilan masih mendukung. Seragam orang lain saja tidak cukup untuk memindahkan kunci. Jika bukti tidak cukup saat berpapasan, tahan bingkai dan minta kunci ulang jika target hilang.
 - **Pola awal** (anchor) adalah contoh warna, bentuk dan pakaian dari Kunci pilihan. Pola ini tetap selama kunci aktif.
-- **Kunci ulang otomatis** mencari kecocokan dengan pola awal di seluruh gambar saat HOLD atau LOST. Kandidat pertama perlu dikonfirmasi di gambar berikutnya sebelum bingkai mengikutinya. Bagian bawah yang sedikit tertutup mimbar boleh didukung oleh kecocokan kuat kepala dan dada.
+- **Kunci ulang otomatis** mencari kecocokan dengan pola awal di seluruh gambar saat HOLD atau LOST. Kandidat pertama perlu dikonfirmasi di gambar berikutnya sebelum bingkai mengikutinya. Bagian bawah yang sedikit tertutup mimbar boleh didukung oleh kecocokan kuat kepala dan dada. Jalur visible-part v0.8.9 hanya menerima kandidat dengan konsensus bagian terlihat kuat, tanpa rival mirip, dan dua frame konsisten; raw score tinggi saja tidak cukup untuk mengunci rival.
 - **Identitas ambigu** berarti dua kandidat berbeda sama-sama meyakinkan. Pelacak menahan gerakan mengikuti target dan menunggu Kunci pilihan manual, termasuk setelah LOST.

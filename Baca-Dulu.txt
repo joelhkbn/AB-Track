@@ -1,5 +1,5 @@
-=== AB Track 0.8.8
-PERINGATAN KANDIDAT LOKAL 0.8.8: belum dipublikasikan, bukan rilis stabil, dan bukan untuk pembaruan otomatis. Full QA dilewati atas arahan Joel. Perubahan fokus pada kesinambungan tracking target terkunci: patch tubuh terlihat saat dada/muka terhalang, pencarian ROI adaptif dua sumbu terbatas untuk gerak lateral/reversal/jongkok, tanpa zoom pumping saat bukti lemah; centering dan reacquire v0.8.7 tetap ada. Pakai setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Cadangkan setelan dan siapkan Wide Manual. Rilis stabil terakhir tetap v0.8.5.
+=== AB Track 0.8.9
+PERINGATAN KANDIDAT LOKAL 0.8.9: belum dipublikasikan, bukan rilis stabil, dan bukan untuk pembaruan otomatis. Full QA dilewati atas arahan Joel. Perubahan fokus pada tracking natural gait, putar badan/side-turn, mimbar, dan reentry target yang sama tanpa drift atau rival lock; ditambah outline target aktual putus-putus di Preview operator. Fondasi visible-part continuity v0.8.8 dipertahankan. Verifikasi v0.8.9 memakai uji offline sintetis v2b, bukan footage asli/kamera live. Pakai setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Cadangkan setelan dan siapkan Wide Manual. Rilis stabil terakhir tetap v0.8.5.
 Pilih WL saat belum berhimpitan. Tarik kotak rapat mencakup kepala dan dada, lalu Kunci pilihan.
 Saat HOLD atau LOST, aplikasi mencari pola awal di seluruh gambar. Butuh dua gambar berurutan yang cocok. Orang yang sama dikunci ulang otomatis walau muncul dari sisi lain. Kalau muncul pesan dua target mirip, pilih ulang manual.
 Bingkai mengikuti pusat target terkunci tanpa headroom 5% dan tanpa deadzone Goal; gerak kamera tetap dibatasi agar tidak snap. Zoom 1,3x memberi ruang tambahan.
@@ -8,10 +8,14 @@ Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 
 Uji di gladi. Hasil pelacakan bergantung pada cahaya, jarak, dan kemiripan pakaian.
 Dibuat oleh Joel Hukubun
 
-TRACKING KAMERA 0.8.8
-- Patch tubuh terlihat (kepala/bahu/sisi/bawah) dan konsensus warna/tekstur menjaga lock saat dada atau muka tertutup tangan/mic; bagian terhalang tidak dipelajari dan ukuran/zoom ditahan saat bukti lemah.
+TRACKING KAMERA 0.8.9
+- Konsensus patch terlihat dan mask foreground/torso-core menjaga lock saat dada/muka tertutup atau badan terhalang mimbar; mimbar/latar tidak boleh menjadi bukti lock, bagian terhalang tidak dipelajari, dan ukuran/zoom ditahan saat bukti lemah.
+- Reidentifikasi visible-part saat HOLD/LOST hanya untuk kandidat dengan bukti bagian terlihat kuat, pemeriksaan rival/ambigu, dan konfirmasi dua frame konsisten; kandidat rival tidak dikunci.
 - Pencarian lokal adaptif dua sumbu di sekitar posisi reliable terakhir dan proyeksi kecepatan, termasuk hipotesis reversal dan perubahan skala jongkok/berdiri; tetap dibatasi dan wajib bukti identitas unik.
 - Gate keamanan tetap: ambigu/rival, target hilang, lompatan shape/profile replacement, dan reacquire butuh bukti kuat + dua frame konsisten; alasan penolakan skor tinggi ditampilkan.
+- Outline target aktual di Preview digambar putus-putus berwarna: hijau untuk LOCK/TRACKING, kuning untuk DEGRADED, kuning pada kotak terakhir yang andal saat HOLD, dan tersembunyi saat LOST. Gaya ini berbeda dari bingkai tayang putih putus-putus dan hanya ada di Preview, tidak pernah masuk output OBS.
+- Uji offline sintetis v2b (320x180@8fps, lock kepala+dada yang sama untuk baseline v0.8.8 dan kandidat v0.8.9): natural_walk 88/88 live (baseline 6/88), zigzag 56/56 live (baseline 1/56), exit_reentry visible HOLD/LOST 5 vs 16 dan pulih ke TRACKING 0,50 dtk (baseline LOST); wrong absent/other 0. Stimulus prosedural sintetis, bukan bukti performa live. Detail di D:\Codex\Outputs\OBS-CunTrack\0.8.9\StressResults\.
+- Reentry tidak mengorbankan gate: raw score tinggi saja tidak cukup; kandidat rival/ambigu tetap ditolak dan kunci ulang butuh dua frame konsisten.
 - Header tetap berisi logo dan nama AB Track / Studio Kamera, selector mode Dasar / Lanjutan / Ahli, pil status koneksi (Demo offline atau OBS Terhubung), tombol roda gigi (Setelan), serta tombol minimize, maximize, dan tutup.
 - Mode hanya mengubah tampilan kontrol. Berpindah mode tidak mengubah target, framing, zoom, setelan, atau koneksi OBS.
 - Dasar: preview 16:9 besar dengan pil status di kiri atas. Dock berisi Kunci pilihan, Tahan, Lebar, Zoom, dan toggle Pertahankan ukuran subjek.
@@ -26,7 +30,7 @@ TRACKING KAMERA 0.8.8
 - Tarik bagian atas header untuk memindahkan jendela. Klik dua kali header untuk memperbesar atau mengembalikan ukuran.
 - Panggung ungu hanya tampil di Demo. Kamera OBS memakai gambar aslinya.
 - OBS Terhubung berarti WebSocket lokal sudah tersambung dan sumber kamera ditemukan. Demo offline berarti aplikasi memakai simulasi sintetis tanpa OBS.
-- Garis putih putus-putus menandai bingkai tayang saat diperbesar. Bagian yang diredupkan dan tanda sudut target hanya muncul di Preview.
+- Garis putih putus-putus menandai bingkai tayang saat diperbesar. Outline target aktual putus-putus hijau/kuning, area redup, dan tanda sudut saat memilih hanya muncul di Preview; tidak pernah masuk output OBS.
 - Di mode Dasar, status ringkas tampil sebagai pil di Preview. Di mode Lanjutan dan Ahli, baris status tampil di bawah Preview dan peringatan penting (HOLD, LOST, pilih ulang) tetap terlihat.
 - Mulai otomatis (opt-in): menulis satu entri per pengguna Windows di HKCU Run tanpa admin. Saat login aplikasi hanya dibuka; tidak otomatis menyambung OBS atau mengambil kendali kamera. Matikan toggle untuk menghapus entri.
 - Pembaruan otomatis (opt-in, bawaan mati): memeriksa rilis stabil resmi GitHub joelhkbn/AB-Track. Tombol Cek pembaruan selalu bisa dipakai manual walau cek otomatis mati. Status menampilkan versi terpasang/tersedia dan kondisi terbaru, tersedia, atau offline-gagal. Cek tidak mengubah framing dan tidak menutup aplikasi.
@@ -43,7 +47,7 @@ Saat tidak live, klik Tahan di versi lama, lalu tutup aplikasi lamanya.
 Biarkan scene dan sumber kamera yang sudah berfungsi seperti semula.
 Khususnya, JANGAN ganti nama "CunTrack - Frame": ini nama scene di OBS,
 bukan nama program. Tidak perlu menambah kamera atau menyusun ulang PiP.
-Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.8.exe atau Mulai-AB-Track.cmd.
+Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.9.exe atau Mulai-AB-Track.cmd.
 Mulanya Demo offline di layar utama. Jangan buka dua versi untuk mengontrol kamera bersamaan.
 
 APA YANG DIBUAT LEBIH MULUS?
@@ -85,7 +89,9 @@ BARU MENYIAPKAN OBS?
 
 KALAU TARGET LEPAS ATAU KAMU MAU AMBIL ALIH
 - TRACKING: mengikuti target. DEGRADED: bukti visual melemah; gerak lebih
-  hati-hati, ukuran ditahan. HOLD: posisi crop ditahan; LOST: saat tersambung, kembali lebar.
+  hati-hati, ukuran ditahan. HOLD: posisi crop ditahan dan outline kuning
+  menunjukkan kotak terakhir yang andal; LOST: outline disembunyikan dan
+  saat tersambung, bingkai kembali lebar.
   Saat muncul 1/2, aplikasi menunggu satu gambar lagi yang cocok.
   Kalau ada dua kandidat sama kuat, tarik kotak baru lalu klik Kunci pilihan.
   Orang yang tampak identik bisa tertukar. Pantau Preview dan siapkan Wide Manual.

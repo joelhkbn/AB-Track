@@ -8,11 +8,11 @@ using System.Windows.Forms;
 [assembly:System.Reflection.AssemblyProduct("AB Track")]
 [assembly:System.Reflection.AssemblyDescription("Dibuat oleh Joel Hukubun")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) Joel Hukubun")]
-[assembly:System.Reflection.AssemblyVersion("0.8.8.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.8.8.0")]
+[assembly:System.Reflection.AssemblyVersion("0.8.9.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.8.9.0")]
 namespace CunTrack {
 public sealed class Preview:Panel {
- public Bitmap Pic;public Rectangle Selection{get;set;} public Rectangle Tracking;public Window View=Window.Wide;public bool Drag,Overlay=true,HasWindow=false,SelectionEnabled=true;public bool Degraded=false;Point anchor;public event Action Began,Selected;
+ public Bitmap Pic;public Rectangle Selection{get;set;} public Rectangle Tracking;public Window View=Window.Wide;public bool Drag,Overlay=true,HasWindow=false,SelectionEnabled=true;public bool Degraded=false,Hold=false;Point anchor;public event Action Began,Selected;
  public string StatusText="",StatusNote=""; public Color StatusDotColor=Color.FromArgb(31,167,116);
  public Preview(){Dock=DockStyle.Fill;DoubleBuffered=true;BackColor=Color.FromArgb(25,33,40);Cursor=Cursors.Cross;}
  RectangleF Dest{get{if(Pic==null)return Rectangle.Empty;float s=Math.Min((float)Width/Pic.Width,(float)Height/Pic.Height);return new RectangleF((Width-Pic.Width*s)/2,(Height-Pic.Height*s)/2,Pic.Width*s,Pic.Height*s);}}
@@ -165,18 +165,27 @@ public sealed class Preview:Panel {
         }
     }
  }
- Rectangle box=Selection.IsEmpty?Tracking:Selection;
- if(box.IsEmpty)return;
- var target=new RectangleF(r.X+box.X*s,r.Y+box.Y*s,box.Width*s,box.Height*s);
- Color accent=Selection.IsEmpty&&!Degraded?Color.FromArgb(71,255,177):Color.FromArgb(255,210,71);
- using(var line=new Pen(accent,1.2f))
- using(var corner=new Pen(accent,3)) {
-    g.DrawRectangle(line,target.X,target.Y,target.Width,target.Height);
-    float len=Math.Min(9,Math.Min(target.Width,target.Height)/3);
-    for(int i=0;i<4;i++) {
-        float x=i%2==0?target.Left:target.Right, y=i<2?target.Top:target.Bottom;
-        g.DrawLines(corner,new[]{new PointF(x+(i%2==0?len:-len),y),new PointF(x,y),new PointF(x,y+(i<2?len:-len))});
+ if(!Selection.IsEmpty){
+    var selection=new RectangleF(r.X+Selection.X*s,r.Y+Selection.Y*s,Selection.Width*s,Selection.Height*s);
+    Color accent=Color.FromArgb(255,210,71);
+    using(var line=new Pen(accent,1.2f))
+    using(var corner=new Pen(accent,3)) {
+        g.DrawRectangle(line,selection.X,selection.Y,selection.Width,selection.Height);
+        float len=Math.Min(9,Math.Min(selection.Width,selection.Height)/3);
+        for(int i=0;i<4;i++) {
+            float x=i%2==0?selection.Left:selection.Right, y=i<2?selection.Top:selection.Bottom;
+            g.DrawLines(corner,new[]{new PointF(x+(i%2==0?len:-len),y),new PointF(x,y),new PointF(x,y+(i<2?len:-len))});
+        }
     }
+    return;
+ }
+ if(Tracking.IsEmpty)return;
+ var target=new RectangleF(r.X+Tracking.X*s,r.Y+Tracking.Y*s,Tracking.Width*s,Tracking.Height*s);
+ Color outlineColor=Degraded||Hold?Color.FromArgb(255,210,71):Color.FromArgb(71,255,177);
+ using(var outline=new Pen(outlineColor,2.1f)) {
+    outline.DashPattern=new[]{7f,4f};
+    outline.LineJoin=LineJoin.Round;
+    g.DrawRectangle(outline,target.X,target.Y,Math.Max(1,target.Width),Math.Max(1,target.Height));
  }
  }
  public void SetImage(Bitmap b){var old=Pic;if(simulation!=b)simulation=null;Pic=b;if(old!=null)old.Dispose();Invalidate();}
@@ -220,8 +229,8 @@ public sealed partial class AppForm:Form {
  FormClosing+=(o,e)=>{closing=true;epoch++;timer.Stop();CleanupUpdates();if(socket!=null){socket.Dispose();socket=null;}};RefreshUI();}
  void RefreshUI(){if(closing)return;ShowStatus();RefreshDiagnostics();SyncTabStops();
  connect.Enabled=bind==null&&!busy;disconnect.Enabled=bind!=null||socket!=null;port.Enabled=pwd.Enabled=detail.Enabled=bind==null&&socket==null;bool capable=demoMode||(bind!=null&&bind.CanTrack);pane.SelectionEnabled=capable;pane.Cursor=capable?Cursors.Cross:Cursors.Default;start.Enabled=capable&&selecting&&!pane.Selection.IsEmpty;
- pause.Enabled=wide.Enabled=capable;restore.Enabled=bind!=null&&bind.CanTrack;pane.View=tr.View;if(demoMode)pane.HasWindow=true;pane.Degraded=tr.State=="DEGRADED";pane.Tracking=(tr.State=="TRACKING"||tr.State=="DEGRADED")? (pane.Pic==null?Rectangle.Empty:Project(tr.Box,AnalysisSize(pane.Pic),pane.Pic.Size)):Rectangle.Empty;pane.Invalidate();int pacing=tr.MotionPending&&!selecting?10:125;if(timer.Interval!=pacing)timer.Interval=pacing;}
- void Wipe(){pane.HasWindow=false;epoch++;selecting=false;tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.Value,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize,KeepSizeMaxZoom=AutoZoomMaxValue};pane.Selection=Rectangle.Empty;pane.Tracking=Rectangle.Empty;pane.SetImage(null);last=lastCaptureStarted=nextDetect=nextMotion=lastMotion=0;}
+ pause.Enabled=wide.Enabled=capable;restore.Enabled=bind!=null&&bind.CanTrack;pane.View=tr.View;if(demoMode)pane.HasWindow=true;pane.Degraded=tr.State=="DEGRADED";pane.Hold=tr.State=="HOLD";bool targetVisible=tr.State=="TRACKING"||tr.State=="DEGRADED"||tr.State=="HOLD";pane.Tracking=(targetVisible&&pane.Pic!=null)?Project(tr.Box,AnalysisSize(pane.Pic),pane.Pic.Size):Rectangle.Empty;pane.Invalidate();int pacing=tr.MotionPending&&!selecting?10:125;if(timer.Interval!=pacing)timer.Interval=pacing;}
+ void Wipe(){pane.HasWindow=false;epoch++;selecting=false;tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.Value,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize,KeepSizeMaxZoom=AutoZoomMaxValue};pane.Selection=Rectangle.Empty;pane.Tracking=Rectangle.Empty;pane.Degraded=false;pane.Hold=false;pane.SetImage(null);last=lastCaptureStarted=nextDetect=nextMotion=lastMotion=0;}
  void Detach(bool showDemo){Wipe();if(socket!=null){socket.Dispose();socket=null;}bind=null;camera.Text="Otomatis";demoMode=showDemo;external=showDemo?"Simulasi saja. Tarik kotak pada figur baju hijau.":"Terputus. Frame terakhir di OBS tidak diubah.";RefreshUI();}
  public void ExportDemo(string path){timer.Stop();ShowInTaskbar=false;Opacity=0;ClientSize=new Size(900,650);Show();PerformLayout();ArrangeStudio();int x=125,y=67;using(var b=Demo.Frame(x,y,true,230)){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));for(int i=0;i<16;i++){tr.Tick(new Pixels(b),.125);for(int j=0;j<4;j++)tr.AdvanceMotion(.03125);}pane.SetImage(new Bitmap(b));pane.DemoPose(pane.Pic,x,y,true,230);}external="Contoh sintetis: figur hijau dikunci. Bagian di dalam garis putih yang ditayangkan.";RefreshUI();shell.PerformLayout();using(var shot=new Bitmap(shell.Width,shell.Height)){shell.DrawToBitmap(shot,new Rectangle(0,0,shot.Width,shot.Height));shot.Save(path,System.Drawing.Imaging.ImageFormat.Png);}Hide();}
  Candidate Choose(System.Collections.Generic.List<Candidate> candidates){Candidate suggested=Binding.Obvious(candidates);

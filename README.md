@@ -1,11 +1,12 @@
-# AB Track 0.8.8
+# AB Track 0.8.9
 
-> **Kandidat lokal 0.8.8 (belum dipublikasikan).** Fokus perubahan: kesinambungan tracking target terkunci saat dada/muka terhalang tangan+mic, gerak lateral/reversal cepat dan putar badan, serta jongkok/berdiri mendadak. Centering target terkunci dan reacquire v0.8.7 tetap dipertahankan. Full QA dilewati sesuai arahan Joel. Gunakan setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Ini bukan rilis stabil dan tidak dipromosikan sebagai pembaruan otomatis; rilis stabil terakhir tetap v0.8.5.
+> **Kandidat lokal 0.8.9 (belum dipublikasikan).** Fokus perubahan: tracking natural gait, putar badan/side-turn, mimbar, dan reentry target yang sama tanpa drift atau rival lock; outline target aktual putus-putus di Preview operator. Fondasi visible-part continuity v0.8.8 dipertahankan. Full QA dilewati sesuai arahan Joel; verifikasi v0.8.9 memakai uji offline sintetis v2b (bukan footage asli/kamera live). Gunakan setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Ini bukan rilis stabil dan tidak dipromosikan sebagai pembaruan otomatis; rilis stabil terakhir tetap v0.8.5.
 
-Perubahan utama 0.8.8:
-- Patch tubuh terlihat (kepala, bahu, sisi, bawah) dan konsensus warna/tekstur menjadi jembatan saat dada atau muka tertutup; bagian terhalang tidak dipelajari dan zoom ditahan saat bukti lemah.
-- ROI pencarian lokal adaptif dua sumbu di sekitar posisi reliable terakhir dan proyeksi kecepatan, termasuk hipotesis reversal dan skala jongkok/berdiri; tetap terbatas dan wajib bukti identitas unik.
-- Tidak reset lock karena satu frame abrupt; reconfirm hanya ditembus bila konsensus patch terlihat kuat. Gate ambigu/rival, target hilang, shape/profile replacement, dan reacquire dua frame tetap berlaku; alasan penolakan skor tinggi ditampilkan.
+Perubahan utama 0.8.9:
+- Konsensus patch terlihat dan mask foreground/torso-core: bagian tubuh yang masih terlihat memberi bukti identitas saat dada/muka tertutup atau saat mimbar menutupi badan; mimbar/latar tidak boleh menjadi bukti lock.
+- Reidentifikasi visible-part saat HOLD/LOST hanya untuk kandidat dengan bukti bagian terlihat kuat, pemeriksaan rival/ambigu, dan konfirmasi dua frame konsisten; kandidat rival tidak dikunci. Reentry kembali ke TRACKING tanpa mengorbankan gate identitas.
+- Outline target aktual putus-putus di Preview operator: hijau untuk LOCK/TRACKING, kuning untuk DEGRADED, kuning pada kotak terakhir yang andal saat HOLD, dan tersembunyi saat LOST. Gaya ini berbeda dari bingkai tayang putih putus-putus dan hanya digambar di Preview, tidak pernah masuk output OBS.
+- Uji offline sintetis v2b (320×180@8 fps, lock kepala+dada yang sama untuk baseline v0.8.8 dan kandidat v0.8.9): natural_walk 88/88 live (baseline 6/88), zigzag 56/56 live (baseline 1/56), exit_reentry visible HOLD/LOST 5 vs 16 dan pulih ke TRACKING 0,50 dtk (baseline LOST tanpa pulih); wrong absent/other 0. Ini stimulus prosedural sintetis, bukan bukti performa live. Detail di `D:\Codex\Outputs\OBS-CunTrack\0.8.9\StressResults\`.
 
 Kalau WL jalan dari ujung ke ujung panggung, kamu bisa pilih orangnya sekali dan biarkan AB Track menggeser bingkai di OBS. Kamu tetap pegang kendali atas pergantian scene.
 
@@ -15,9 +16,9 @@ Kalau WL jalan dari ujung ke ujung panggung, kamu bisa pilih orangnya sekali dan
 
 ## Coba dulu tanpa OBS
 
-1. Ekstrak paket portabel dan buka **AB-Track-0.8.8.exe**. Aplikasi langsung masuk **Demo offline** di layar utama operator.
+1. Ekstrak paket portabel dan buka **AB-Track-0.8.9.exe**. Aplikasi langsung masuk **Demo offline** di layar utama operator.
 2. Tunggu figur hijau agak jauh dari figur ungu. Tarik kotak rapat dari kepala sampai dada, termasuk selempangnya. Klik **Kunci pilihan**.
-3. Perhatikan garis putih putus-putus. Itu batas gambar yang akan tayang. Geser **Zoom** kalau badan terlalu banyak terpotong. Coba 1,30× kalau mau mimbar ikut masuk.
+3. Perhatikan garis putih putus-putus: itu batas gambar yang akan tayang. Outline target aktual di Preview digambar putus-putus berwarna hijau (LOCK/TRACKING) atau kuning (DEGRADED/HOLD); saat LOST outline disembunyikan. Outline ini hanya penanda Preview, tidak ikut ke output OBS. Geser **Zoom** kalau badan terlalu banyak terpotong. Coba 1,30× kalau mau mimbar ikut masuk.
 4. Biarkan figur hijau lewat di belakang mimbar. Saat dia hilang, lihat pil status di Preview (Dasar) atau baris status di bawah Preview (Lanjutan/Ahli). Ketika dia kembali, angka **1/2** berarti aplikasi sudah melihat satu kandidat dan menunggu satu gambar lagi sebelum mengikuti.
 
 **Mau ambil alih?** Klik **Tahan** atau tekan **Spasi** saat AB Track aktif. **Lebar** mengembalikan gambar penuh. Untuk mulai lagi, pilih orangnya lalu klik **Kunci pilihan**.
@@ -69,7 +70,7 @@ Alur pembaruan tidak memblokir UI dan tidak mengubah framing saat tracking:
 | --- | --- |
 | Mengikuti · TRACKING | Bingkai mengikuti WL. Saat WL berputar, lebar kotak bisa ikut menyempit. |
 | Sinyal lemah · DEGRADED | Sebagian pola masih cocok. Gerakan lebih hati-hati; ukuran subjek ditahan. |
-| Menunggu · HOLD | Bingkai berhenti di posisi terakhir. Pelacak mencari pola awal di seluruh gambar. |
+| Menunggu · HOLD | Bingkai berhenti di posisi terakhir; outline kuning menandai kotak terakhir yang andal. Pelacak mencari pola awal di seluruh gambar. |
 | Target hilang · LOST | Bingkai kembali lebar. Pelacak tetap bisa menemukan WL di sisi lain panggung. |
 | Dua target mirip | Kunci ulang otomatis diblokir. Tunggu sampai WL terlihat jelas, lalu pilih ulang secara manual. |
 
@@ -95,15 +96,17 @@ Build.cmd
 Build.cmd test
 ```
 
-Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak di terminal, biasanya `bin` atau `D:\Codex\Build\OBS-CunTrack\0.8.8\Release\AnyCPU`. Paket portabel berisi EXE, `Mulai-AB-Track.cmd` dan `Baca-Dulu.txt`.
+Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak di terminal, biasanya `bin` atau `D:\Codex\Build\OBS-CunTrack\0.8.9\Release\AnyCPU`. Paket portabel berisi EXE, `Mulai-AB-Track.cmd` dan `Baca-Dulu.txt`.
 
 Tes memakai gambar sintetis, WebSocket simulasi, server HTTP loopback, dan registry uji di bawah `HKCU\Software\AB-Track-QA` (tidak menyentuh startup asli). `RecoveryChecks` menjalankan loop Demo dari EXE pada interval simulasi 125 ms. Di tick 235 WL hilang. Di tick 250 pola awal cocok lagi. Di tick 251 aplikasi kembali mengikuti. Status sebelum konfirmasi tergantung lama kehilangan dan nilai Tahan.
 
 Suite v0.8.5: `UiChecks` 157, `DemoChecks` 10, `WorshipChecks` 79, `RecoveryChecks` 29, `UpdateChecks` 154, `SizeChecks` 32, `TierChecks` 1458, self-test 51 — total 1970 PASS, 0 FAIL; `--quality` 13 skenario sintetis wrong=0. `TierChecks` mencakup 3 mode, persistensi/migrasi `uiTier`, keyboard, tab order, reparenting toggle ukuran, Rincian lanjutan, kontinuitas target/OBS, dan layout 500×580 sampai 1366×768. `UpdateChecks` mencakup auto-start uji, parsing rilis/digest, unduhan SHA-256, cancel/offline, ZIP berbahaya (path traversal, entri tambahan, symlink, versi salah, perintah jaringan), pemasang sukses/rollback, transport HTTP loopback, alur UI manual/otomatis, konfirmasi, dan blokir saat tracking. `SizeChecks` mencakup menjauh/mendekat, jitter, clamp zoom/batas frame, HOLD/LOST, ambigu, override manual, dan konsistensi transform.
 
-Batas pengujian: belum diuji dengan kamera OBS asli, siaran live, atau laptop pengguna nyata; auto-update diuji dengan fixture dan loopback (bukan mengunduh rilis produksi sungguhan), serta pemasangan diuji di folder sementara. Uji gladi dengan singer berseragam dan pencahayaan asli tetap perlu. Tampilan identik tunggal masih bisa tertukar. Siapkan Wide Manual.
+Targeted checks v0.8.9 (bukan full QA): `CenterChecks` 21 PASS/0 FAIL, `ReacqChecks` 17 PASS/0 FAIL, `ChestDiag` 55/55 live di semua skenario/kepekaan dengan wrong=0, `MotionDiag` fast/fast_mic/cross/squat 55/55 live dengan wrong=0 dan wrong/vanish aman. Offline v2b stress: baseline v0.8.8 vs kandidat v0.8.9 memakai lock kepala+dada h=65 yang sama (x=140 y=68 w=41 h=65 pada 320×180) dan setelan sama; natural_walk kandidat 88/88 live vs baseline 6/88, zigzag 56/56 live vs 1/56, exit_reentry kandidat 16/32 live (visible HOLD/LOST 5 vs baseline 16), recovery TRACKING 0,50 dtk, final TRACKING, wrong absent=0 dan wrong other=0. Pada zigzag cepat, center error kandidat mean 10,6 px / max 23,5 px karena lag satu frame pada 8 fps; kotak tetap beririsan dengan target dan tidak kehilangan lock. Metrik lengkap, CSV, laporan, dan overlay MP4 ada di `D:\Codex\Outputs\OBS-CunTrack\0.8.9\`.
 
-Untuk kunci ulang, ambang Q dan A minimal 0,86, C minimal 0,84 dan TopTwo minimal 0,88. Ketiga bagian harus kuat, dengan pengecualian sempit untuk bagian bawah yang tertutup mimbar saat kepala dan baju atas masih sangat cocok. Baju polos tanpa tekstur dinilai dari warna. Kandidat lain baru dianggap kembar kalau selisih Q paling banyak 0,028, A paling banyak 0,045, Q di atas 0,69, dan tubuhnya juga cocok; kalau begitu operator harus memilih ulang. Semua tes ini tetap perlu dilengkapi gladi kamera asli.
+Batas pengujian: v2b adalah stimulus prosedural sintetis 320×180@8 fps offline, bukan footage asli atau kamera OBS live; belum diuji dengan kamera OBS asli, siaran live, atau laptop pengguna nyata. Auto-update diuji dengan fixture dan loopback (bukan mengunduh rilis produksi sungguhan), serta pemasangan diuji di folder sementara. Uji gladi dengan singer berseragam dan pencahayaan asli tetap perlu. Tampilan identik tunggal masih bisa tertukar. Siapkan Wide Manual.
+
+Untuk kunci ulang, jalur kuat biasa memakai ambang Q dan A minimal 0,86, C minimal 0,84 dan TopTwo minimal 0,88. Ketiga bagian harus kuat, dengan pengecualian sempit untuk bagian bawah yang tertutup mimbar saat kepala dan baju atas masih sangat cocok. Jalur visible-part v0.8.9 hanya dipakai bila konsensus bagian terlihat kuat (vs minimal 1,45, minimal 3 region, Head minimal 0,78, ColorHead minimal 0,88, ColorMiddle minimal 0,42), tidak ada rival mirip, dan dua frame berikutnya konsisten. Baju polos tanpa tekstur dinilai dari warna. Kandidat lain baru dianggap kembar kalau selisih Q paling banyak 0,028, A paling banyak 0,045, Q di atas 0,69, dan tubuhnya juga cocok; kalau begitu operator harus memilih ulang. Semua tes ini tetap perlu dilengkapi gladi kamera asli.
 
 ### Jalanin tes WL doang
 

@@ -33,8 +33,8 @@ public class Controller {
  public bool Armed{get{return State=="TRACKING"||State=="DEGRADED"||State=="HOLD"||State=="LOST";}}
  const int NX=10,NY=12,N=NX*NY;
  static readonly int[] Weight=GridWeights();static readonly int Total=SumWeights();
- int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan;int strongRun,everStrong,lastWeakMask;double lastWeakTop;int stable;bool ambiguityHold;Rectangle relockBox;int relockCount;Template anchor,adapt;double[] partA=new double[40],partF=new double[40],partTmp=new double[40];
- bool weakTorso;double[] motionRef=new double[24];Rectangle motionBox;bool motionValid;
+ int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan;int strongRun,everStrong,lastWeakMask;double lastWeakTop;int stable;bool ambiguityHold;Rectangle relockBox;int relockCount;bool relockVisible;Template anchor,adapt;double[] partA=new double[40],partF=new double[40],partTmp=new double[40];bool[] fg=new bool[N];
+ double[] motionRef=new double[24];Rectangle motionBox;bool motionValid;
  public bool Emit{get;private set;}
  static int[] GridWeights(){var v=new int[N];for(int y=0;y<NY;y++)for(int x=0;x<NX;x++)v[y*NX+x]=(x==0||x==NX-1?1:2)*(y==NY-1?1:2);return v;}
  static int SumWeights(){int n=0;foreach(int x in Weight)n+=x;return n;}
@@ -232,17 +232,39 @@ public class Controller {
   }
   evidence=bestP;torsoScore=bestTorso;bothStrong=bestBoth;return cand;
  }
+ // Cells that stood out from the local background at lock time; background/pulpit matches must not carry the lock.
+ void BuildForegroundMask(Pixels f,Rectangle r){
+  int count=0;
+  for(int row=0;row<NY;row++)for(int col=0;col<NX;col++){
+   int k=row*NX+col,y=r.Y+(2*row+1)*r.Height/(2*NY);
+   double sl=0,su=0,sv=0;int n=0;
+   for(int side=0;side<2;side++){
+    int bx=side==0?r.X-3:r.Right+2;
+    for(int j=0;j<3;j++){
+     int xx=bx+(side==0?-j*2:j*2);if(xx<0||xx>=f.W)continue;
+     int p=y*f.W+xx;sl+=f.L[p];su+=f.U[p];sv+=f.V[p];n++;
+    }
+   }
+   if(n==0){fg[k]=true;count++;continue;}
+   double bl=sl/n,bu=su/n,bv=sv/n;
+   double dl=Math.Abs(anchor.L[k]-bl),dc=Math.Abs(anchor.U[k]-bu)+Math.Abs(anchor.V[k]-bv);
+   fg[k]=(dl>20||dc>24);if(fg[k])count++;
+  }
+  if(count<16)for(int k=0;k<N;k++)fg[k]=true;
+ }
  // Robust visible-patch consensus: intact head/shoulder/side/lower patches vote; covered chest is an outlier.
  int VisibleConsensus(Pixels f,Rectangle r,out double score,out int regions){
   score=0;regions=0;if(!In(r))return 0;
   Offsets(r.Width,r.Height);int start=r.Y*f.Pitch+r.X;
-  int hm=0,hn=0,lm=0,ln=0,rm=0,rn=0,bm=0,bn=0,colorMatched=0,both=0;
+  int hm=0,hn=0,lm=0,ln=0,rm=0,rn=0,bm=0,bn=0,colorMatched=0,both=0,fgCount=0,fgColor=0,fgBoth=0,coreColor=0;
   for(int row=0;row<NY;row++)for(int col=0;col<NX;col++){
    int k=row*NX+col,a=start+offsets[k],b=a+spanX,c=a+spanY,d=c+spanX;
    int vl=Pixels.Average(f.IL,a,b,c,d,area),u=Pixels.Average(f.IU,a,b,c,d,area),v=Pixels.Average(f.IV,a,b,c,d,area);
    double dl=Math.Abs(vl-anchor.L[k]),dc=Math.Abs(u-anchor.U[k])+Math.Abs(v-anchor.V[k]);
    bool cm=dc<=32,lumaOk=dl<=42;
    if(cm){colorMatched++;if(lumaOk)both++;}
+   if(row>=4&&row<=9&&col>=2&&col<=7&&cm)coreColor++;
+   if(fg[k]){fgCount++;if(cm){fgColor++;if(lumaOk)fgBoth++;}}
    if(row<4){hn++;if(cm)hm++;}
    else{
     if(col<=2){ln++;if(cm)lm++;}
@@ -252,8 +274,9 @@ public class Controller {
   }
   double hr=hm/(double)hn,lr=lm/(double)ln,rr=rm/(double)rn,br=bm/(double)bn;
   if(hr>=.45)regions++;if(lr>=.35)regions++;if(rr>=.35)regions++;if(br>=.40)regions++;
-  if(colorMatched<36||both<22||regions<2)return 0;
-  score=(colorMatched+.5*both)/120.0+.08*regions;return colorMatched;
+  if(colorMatched<36||both<22||regions<2||coreColor<3)return 0;
+  if(fgCount>=12&&(fgColor<10||fgColor<fgCount*.28||fgBoth<5))return 0;
+  score=(colorMatched+.5*both+.8*fgColor+.8*coreColor)/120.0+.08*regions;return colorMatched;
  }
  Match FindVisible(Pixels f,Match best,Match alt,double dt,out PartMatch evidence,out double visScore){
   evidence=new PartMatch();visScore=0;Match none=new Match();
@@ -284,7 +307,7 @@ public class Controller {
   Rectangle bestR=Rectangle.Empty;double bestV=0,bestRaw=0;Match cand=new Match();double bestCombined=-9;
   for(int i=0;i<topN;i++){
    var m=Eval(f,topR[i],px,py,radius);if(!m.Valid||m.Quality<.15||m.C<.30)continue;
-   double combined=topV[i]+.20*m.Quality;
+   double combined=topV[i]+m.Quality;
    if(combined>bestCombined){bestCombined=combined;bestR=topR[i];bestV=topV[i];bestRaw=topRaw[i];cand=m;}
   }
   foreach(var g in new[]{best,alt}){
@@ -294,17 +317,19 @@ public class Controller {
    double brx=g.R.X+g.R.Width*.5,bry=g.R.Y+g.R.Height*.5;
    double dPred=Math.Abs(brx-px)+Math.Abs(bry-py),dLast=Math.Abs(brx-cx)+Math.Abs(bry-cy);
    double grank=gvs-.004*Math.Min(dPred,dLast);
-   double gcombined=grank+.20*g.Quality;
+   double gcombined=grank+g.Quality;
    if(gcombined>bestCombined){bestCombined=gcombined;bestR=g.R;bestV=grank;bestRaw=gvs;cand=g;}
   }
   if(bestR.IsEmpty)return none;
   if(alt.Valid&&Separate(bestR,alt.R)){
    double avs;int arg;int am=VisibleConsensus(f,alt.R,out avs,out arg);
-   if(am>0&&(avs>=bestRaw-.10||alt.Quality>cand.Quality+.12))return none;
+   var ap=Parts(f,alt.R);bool altIdentity=ap.ColorMiddle+ap.ColorLower>=.95||ap.Strong>=1||ap.TopTwo>=.75;
+   if(am>0&&altIdentity&&(avs>=bestRaw-.10||(alt.Quality>cand.Quality+.12&&avs>=bestRaw-.25)))return none;
   }
   if(best.Valid&&Separate(bestR,best.R)){
    double bvs;int brg;int bm=VisibleConsensus(f,best.R,out bvs,out brg);
-   if(bm>0&&bvs>=bestRaw-.10)return none;
+   var bp=Parts(f,best.R);bool bestIdentity=bp.ColorMiddle+bp.ColorLower>=.95||bp.Strong>=1||bp.TopTwo>=.75;
+   if(bm>0&&bestIdentity&&bvs>=bestRaw-.10)return none;
   }
   evidence=Parts(f,bestR);visScore=bestRaw;return cand;
  }
@@ -312,10 +337,10 @@ public class Controller {
   r=Rectangle.Intersect(new Rectangle(0,0,f.W,f.H),r);
   if(r.Width<16||r.Height<20||r.Width>f.W*.58||r.Height>f.H*.92)throw new Exception("Kotak terlalu kecil atau besar. Pilih kepala dan dada satu orang saja.");
   var a=new Template();a.Read(f,r,1);if(a.Std<8.5)throw new Exception("Kotaknya terlalu polos. Sertakan kepala dan detail baju.");
-  anchor=a;adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lost=0;relockCount=0;relockBox=Rectangle.Empty;ambiguityHold=false;priorQuality=priorColor=1;weakSpan=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;AlternateScore=0;AnchorColor=0;stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;sizeRefH=r.Height;sizeRatio=1;sizeBand=1;sizeZoom=Clamp(Zoom,1.1,2.0);weakTorso=false;motionValid=false;Emit=true;FrameTarget(0,false,0);
+  anchor=a;BuildForegroundMask(f,r);adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lost=0;relockCount=0;relockBox=Rectangle.Empty;ambiguityHold=false;priorQuality=priorColor=1;weakSpan=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;AlternateScore=0;AnchorColor=0;stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;sizeRefH=r.Height;sizeRatio=1;sizeBand=1;sizeZoom=Clamp(Zoom,1.1,2.0);motionValid=false;Emit=true;FrameTarget(0,false,0);
  }
  public void Pause(){State="PAUSED";StopMotion();Info="Gerakan otomatis mati.";motionValid=false;Emit=false;}
- public void Wide(){View=Goal=Window.Wide;panVX=panVY=zoomV=0;Box=Rectangle.Empty;sizeRefH=0;sizeRatio=1;sizeBand=1;sizeZoom=Clamp(Zoom,1.1,2.0);State="PAUSED";Info="Frame lebar. Pilih orang untuk mulai lagi.";motionValid=false;weakTorso=false;Emit=true;}
+ public void Wide(){View=Goal=Window.Wide;panVX=panVY=zoomV=0;Box=Rectangle.Empty;sizeRefH=0;sizeRatio=1;sizeBand=1;sizeZoom=Clamp(Zoom,1.1,2.0);State="PAUSED";Info="Frame lebar. Pilih orang untuk mulai lagi.";motionValid=false;Emit=true;}
  public void TakeWide(){if(ExternalMotion){Goal=Window.Wide;panVX=panVY=zoomV=0;}else Wide();State="LOST";Info="Target hilang. Pilih ulang; tidak mencari orang baru.";motionValid=false;}
  public void NoFrame(){Pause();Info="Preview putus. Frame ditahan; sambungkan dan pilih ulang.";motionValid=false;}
  void Ease(Window aim,double dt){double gain=1-Math.Exp(-dt*4.5),move=Math.Max(.002,Math.Min(.16,.78*dt));double z=View.Z+Clamp((aim.Z-View.Z)*gain,-1.2*dt,1.2*dt);if(Math.Abs(z-aim.Z)<.001)z=aim.Z;double m=.5/z;double x=View.X+Clamp((aim.X-View.X)*gain,-move,move),y=View.Y+Clamp((aim.Y-View.Y)*gain,-move,move);View=new Window(Clamp(x,m,1-m),Clamp(y,m,1-m),z);}
@@ -432,7 +457,33 @@ public class Controller {
     bool torsoBoth=false;double torsoScore=TorsoConsensus(parts,out torsoBoth);
     bool torsoRelock=best.Quality>=.86 && best.A>=.80 && best.C>=.70 && torsoScore>0 &&
         (torsoBoth || parts.Reliable || parts.Strong>=2);
+    Match visBest=new Match();double visScore=0;PartMatch visParts=new PartMatch();
+    foreach(var p in refinedPeaks){
+        if(!p.Valid||!In(p.R))continue;
+        double vs;int vr;int vm=VisibleConsensus(f,p.R,out vs,out vr);
+        if(vm==0||vs<1.45||vr<3)continue;
+        var pp=Parts(f,p.R);
+        if(pp.Head<.78||pp.ColorHead<.88||pp.ColorMiddle<.42)continue;
+        if(!visBest.Valid||vs>visScore){visBest=p;visScore=vs;visParts=pp;}
+    }
+    if(visBest.Valid){
+        bool visRival=false;
+        foreach(var p in refinedPeaks){
+            if(!Separate(p.R,visBest.R))continue;
+            double avs;int avr;int amc=VisibleConsensus(f,p.R,out avs,out avr);
+            var ap=Parts(f,p.R);
+            bool ident=ap.ColorMiddle+ap.ColorLower>=.95||ap.Strong>=1||ap.TopTwo>=.75;
+            if(amc>0&&ident&&(avs>=visScore-.10||(p.Quality>visBest.Quality+.12&&avs>=visScore-.25)))visRival=true;
+            if(p.Quality>=visBest.Quality-.028&&p.A>=visBest.A-.045&&p.Quality>.69&&ap.Reliable)visRival=true;
+        }
+        if(visRival){ambiguityHold=true;RelockReason="Kandidat "+Math.Round(visBest.Quality*100)+"% ditolak: ada rival mirip.";relockVisible=false;return none;}
+    }
     if(!strong && !coreMatch && !upper && !torsoRelock){
+        if(visBest.Valid){
+            relockVisible=true;Score=visBest.Quality;AnchorColor=visBest.C;AnchorParts=visParts.TopTwo;PartsAgreed=visParts.Strong;
+            return visBest;
+        }
+        relockVisible=false;
         if(best.Quality>=.70)RelockReason="Kandidat "+Math.Round(Score*100)+"% ditolak: bukti anchor/bagian belum cukup.";
         return none;
     }
@@ -442,22 +493,23 @@ public class Controller {
         AlternateScore=Math.Max(AlternateScore,rival.Quality);
         if(rival.Quality>=Score-.028 && rival.A>=best.A-.045 && rival.Quality>.69)rivalAmbiguous|=Parts(f,rival.R).Reliable;
     }
-    if(rivalAmbiguous){ambiguityHold=true;RelockReason="Kandidat "+Math.Round(Score*100)+"% ditolak: ada rival mirip.";return none;}
+    if(rivalAmbiguous){ambiguityHold=true;RelockReason="Kandidat "+Math.Round(Score*100)+"% ditolak: ada rival mirip.";relockVisible=false;return none;}
+    relockVisible=false;
     return best;
  }
  bool TryReidentify(Pixels f,double dt) {
     var re=Reidentify(f);
-    if(!re.Valid){relockCount=0;return false;}
+    if(!re.Valid){relockCount=0;relockVisible=false;return false;}
     bool sameSize=relockCount>0&&Math.Abs(re.R.Width-relockBox.Width)<=4&&Math.Abs(re.R.Height-relockBox.Height)<=4;
     double dx=re.R.X+re.R.Width*.5-relockBox.X-relockBox.Width*.5;
     double dy=re.R.Y+re.R.Height*.5-relockBox.Y-relockBox.Height*.5;
-    double maxStep=Math.Max(12,Math.Max(relockBox.Width,re.R.Width)*.80);
+    double maxStep=Math.Max(12,Math.Max(relockBox.Width,re.R.Width)*(relockVisible?1.15:.80));
     bool movingConsistent=sameSize&&Math.Abs(dx)<=maxStep&&Math.Abs(dy)<=maxStep*.75;
     if(movingConsistent)relockCount++;
     else{relockBox=re.R;relockCount=1;}
     if(relockCount<2)return false;
-    Box=re.R;vx=vy=0;lost=0;ambiguityHold=false;stable=0;strongRun=0;relockCount=0;relockBox=Rectangle.Empty;
-    priorQuality=re.Quality;priorColor=re.C;weakSpan=0;lastWeakMask=0;lastWeakTop=0;weakTorso=false;RelockReason="";
+    Box=re.R;vx=vy=0;lost=0;ambiguityHold=false;stable=0;strongRun=0;relockCount=0;relockVisible=false;relockBox=Rectangle.Empty;
+    priorQuality=re.Quality;priorColor=re.C;weakSpan=0;lastWeakMask=0;lastWeakTop=0;RelockReason="";
     State="TRACKING";Info="Target yang sama muncul lagi.";
     CaptureTorsoMotion(f,Box);
     FrameTarget(dt,false,0);
@@ -581,7 +633,7 @@ public class Controller {
       best.Quality>=.81 && best.C>=.90 && AlternateScore<best.Quality-.08 && CoreVisible(f,Box);
   bool abrupt=!stationary && !(localMatch && consistentWalk) && State=="TRACKING"&&everStrong>=6&&priorQuality>.91&&best.Valid&&best.Quality<priorQuality-.105&&best.C<priorColor-.037;
   bool good=best.Valid&&(localMatch?best.Quality>=.60&&best.A>=.58&&best.C>=.70:best.Quality>=threshold&&best.A>=threshold-.06&&best.C>=.56)&&!ambiguous;bool reconfirm=State=="DEGRADED"&&good&&(best.C<priorColor-.075||best.A<priorQuality-.095);if(reconfirm)good=false;
-  bool weak=false;weakTorso=false;PartMatch part=new PartMatch();
+  bool weak=false;PartMatch part=new PartMatch();
   // Low whole-box confidence alone is not enough to take control. Two immutable local anchors, motion and uniqueness must agree.
   if(!ambiguous&&(!good||abrupt)&&continuing&&everStrong>=3&&!ambiguityHold&&weakSpan<Clamp(HoldSeconds+.65,1.4,10.0)){
    var partial=FindPartial(f,best,alt,dt,out part);
@@ -596,7 +648,7 @@ public class Controller {
     bool headCompromised=tp.Head<.70||tp.ColorHead<.75;
     bool overrideGate=(!abrupt&&!reconfirm)||headCompromised;
     double cap=Clamp(HoldSeconds+.65,1.4,10.0);
-    if(overrideGate&&(weakSpan<cap||both||headCompromised||jumpHold)){best=torso;weak=true;weakTorso=true;good=false;Score=best.Quality;AnchorColor=best.C;PartsAgreed=tp.Strong;AnchorParts=tp.TopTwo;part=tp;}
+    if(overrideGate&&(weakSpan<cap||both||headCompromised||jumpHold)){best=torso;weak=true;good=false;Score=best.Quality;AnchorColor=best.C;PartsAgreed=tp.Strong;AnchorParts=tp.TopTwo;part=tp;}
    }
   }
   // Visible-patch bridge when chest/torso anchor is covered by hand+mic; intact parts + continuity + uniqueness only.
@@ -607,7 +659,7 @@ public class Controller {
     bool headCompromised=vp.Head<.78||vp.ColorHead<.78;
     bool strongVisible=vs>=1.15&&(vp.Head>=.75||vp.ColorHead>=.80);
     bool overrideGate=(!abrupt&&!reconfirm)||headCompromised||rawBefore<.72||strongVisible;
-    if(overrideGate){best=vis;weak=true;weakTorso=false;good=false;Score=best.Quality;AnchorColor=best.C;PartsAgreed=vp.Strong;AnchorParts=vp.TopTwo;part=vp;}
+    if(overrideGate){best=vis;weak=true;good=false;Score=best.Quality;AnchorColor=best.C;PartsAgreed=vp.Strong;AnchorParts=vp.TopTwo;part=vp;}
    }
   }
   if((jumpHold||abrupt||reconfirm)&&!weak){Hold(seconds,dt,false);return;}
