@@ -478,7 +478,7 @@ class TierChecks {
             foreach(string id in new[]{"hold","holdSlider","autoStart","autoUpdate","checkUpdate","updateStatus","detail","about"})Check(Find(f,id).Visible,"Setelan berisi "+id);
             foreach(string id in new[]{"sensitivity","motion","autoZoom150","autoZoom175","autoZoom200","restore","debugLog","diagState","expertExpand","sceneTitle"})Check(!Find(f,id).Visible,"Panel teknis tersembunyi di Setelan: "+id);
             Check(!Find(f,"tierPanel").Visible&&Find(f,"keepSize").Visible,"Panel mode tersembunyi sementara, toggle ukuran tetap di workspace");
-            Check(Find(f,"updateStatus").Text.Contains("Terpasang AB Track 0.8.5"),"Status versi terpasang tampil");
+            Check(Find(f,"updateStatus").Text.Contains("Terpasang AB Track "+AppInfo.Version),"Status versi terpasang tampil");
             CheckTabStops(f,"Setelan terbuka");
             Check(((StudioButton)Find(f,"autoStart")).TabStop&&((StudioButton)Find(f,"autoUpdate")).TabStop&&((NumericUpDown)Find(f,"hold")).TabStop&&((TrackBar)Find(f,"holdSlider")).TabStop&&((Button)Find(f,"checkUpdate")).TabStop&&((Button)Find(f,"about")).TabStop,"Kontrol Setelan terlihat masuk tab order");
             Click(f,"settings");

@@ -1,5 +1,5 @@
-=== AB Track 0.8.10
-PERINGATAN KANDIDAT LOKAL 0.8.10: belum dipublikasikan, bukan rilis stabil, dan bukan untuk pembaruan otomatis. Full QA dilewati atas arahan Joel. Patch ini hanya UI: mode gelap opsional (default Light, tersimpan) dengan tema charcoal/purple kontras tinggi di semua mode, drawer, dan dialog, ditambah outline target aktual putus-putus di Preview operator. Tracking.cs dan hasil uji offline sintetis v2b v0.8.9 tidak diubah. Verifikasi v0.8.9 memakai stimulus prosedural sintetis, bukan footage asli/kamera live. Pakai setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Cadangkan setelan dan siapkan Wide Manual. Rilis stabil terakhir tetap v0.8.5.
+=== AB Track 0.8.11
+RILIS PUBLIK 0.8.11. Mode Khotbah (bawaan) mempertahankan perilaku satu pembicara 0.8.10; toggle Mode WL / grup di Setelan bersifat opsional untuk mengikuti WL yang dikunci manual. Mode gelap opsional tetap tersedia (default Light, tersimpan). Pengaman identitas dan oklusi parsial bersama dipakai untuk mencegah salah orang saat baju/tinggi mirip, persilangan, atau badan tertutup sebagian. Seluruh QA final lulus pada EXE yang sama (SHA-256 29a188c6068e29936950bec1dc1446ef492bada9719b18ad970c395fe41ae51f), tetapi pengujian memakai stimulus sintetis dan harness offline; kamera OBS asli, footage jemaat asli, dan siaran live belum diuji. Pakai setelah ibadah, uji di gladi, cadangkan setelan, dan siapkan Wide Manual. Jangan berpindah scene atau mengubah transform OBS saat tracking aktif.
 Pilih WL saat belum berhimpitan. Tarik kotak rapat mencakup kepala dan dada, lalu Kunci pilihan.
 Saat HOLD atau LOST, aplikasi mencari pola awal di seluruh gambar. Butuh dua gambar berurutan yang cocok. Orang yang sama dikunci ulang otomatis walau muncul dari sisi lain. Kalau muncul pesan dua target mirip, pilih ulang manual.
 Bingkai mengikuti pusat target terkunci tanpa headroom 5% dan tanpa deadzone Goal; gerak kamera tetap dibatasi agar tidak snap. Zoom 1,3x memberi ruang tambahan.
@@ -8,14 +8,16 @@ Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 
 Uji di gladi. Hasil pelacakan bergantung pada cahaya, jarak, dan kemiripan pakaian.
 Dibuat oleh Joel Hukubun
 
-TRACKING KAMERA 0.8.10
+TRACKING KAMERA 0.8.11
 - Mode gelap opsional di Setelan: toggle Mode gelap, default Light, pilihan disimpan sebagai uiTheme. Tema charcoal/purple kontras tinggi berlaku di mode Dasar, Lanjutan, Ahli, drawer Setelan, Koneksi OBS, dialog sumber/pembaruan/Tentang, field, slider, badge, dan log. Toggle dapat dijangkau keyboard; tata letak 900x650 dan 500x580 tetap rapi. Mengganti tema tidak mengubah tracking, target, framing, OBS, atau startup.
+- Mode Khotbah (bawaan) dan Mode WL / grup: toggle Mode WL / grup di Setelan mati secara bawaan sehingga perilaku satu pembicara 0.8.10 dipertahankan. Saat diaktifkan, hanya WL yang dikunci manual yang diikuti; tidak ada kunci otomatis, pindah scene otomatis, mulai otomatis, atau sambungan OBS otomatis. Pilihan disimpan sebagai trackingMode. Mengganti mode saat tracking aktif menjeda tracking, membersihkan pilihan manual, dan meminta kunci ulang. Paritas Khotbah diverifikasi pada v1/v2b (0 diff) dan V3/V3b baseline 0.8.10.
+- Pengaman identitas dan oklusi parsial: kandidat pengganti/penyusup dengan pola baju atau bagian tubuh tidak cocok ditolak; rival mirip memicu HOLD/ambigu; bukti bagian terlihat dipakai saat badan tertutup sebagian; template tidak dipelajari saat bukti lemah atau target tertutup. Saat target tertutup hampir total, HOLD/LOST dan bingkai lebar diizinkan lalu pulih cepat ke WL yang sama setelah terlihat kembali. Tidak ada salah orang pada uji sintetis V3/V3b/V4.
 - Konsensus patch terlihat dan mask foreground/torso-core menjaga lock saat dada/muka tertutup atau badan terhalang mimbar; mimbar/latar tidak boleh menjadi bukti lock, bagian terhalang tidak dipelajari, dan ukuran/zoom ditahan saat bukti lemah.
 - Reidentifikasi visible-part saat HOLD/LOST hanya untuk kandidat dengan bukti bagian terlihat kuat, pemeriksaan rival/ambigu, dan konfirmasi dua frame konsisten; kandidat rival tidak dikunci.
 - Pencarian lokal adaptif dua sumbu di sekitar posisi reliable terakhir dan proyeksi kecepatan, termasuk hipotesis reversal dan perubahan skala jongkok/berdiri; tetap dibatasi dan wajib bukti identitas unik.
 - Gate keamanan tetap: ambigu/rival, target hilang, lompatan shape/profile replacement, dan reacquire butuh bukti kuat + dua frame konsisten; alasan penolakan skor tinggi ditampilkan.
 - Outline target aktual di Preview digambar putus-putus berwarna: hijau untuk LOCK/TRACKING, kuning untuk DEGRADED, kuning pada kotak terakhir yang andal saat HOLD, dan tersembunyi saat LOST. Gaya ini berbeda dari bingkai tayang putih putus-putus dan hanya ada di Preview, tidak pernah masuk output OBS.
-- Uji offline sintetis v2b (320x180@8fps, lock kepala+dada yang sama untuk baseline v0.8.8 dan kandidat v0.8.9): natural_walk 88/88 live (baseline 6/88), zigzag 56/56 live (baseline 1/56), exit_reentry visible HOLD/LOST 5 vs 16 dan pulih ke TRACKING 0,50 dtk (baseline LOST); wrong absent/other 0. Stimulus prosedural sintetis, bukan bukti performa live. Detail di D:\Codex\Outputs\OBS-CunTrack\0.8.9\StressResults\.
+- Uji final 0.8.11 (sintetis 320x180@8fps): mode Khotbah identik dengan baseline 0.8.10 pada v1/v2b (0 diff) dan V3/V3b (155/384, 155/440 live); mode WL / grup mencapai V3 378/384 live, V3b 433/440 live, V4 480/480 live, zigzag 56/56 live, tanpa salah orang, dan pulih cepat setelah oklusi hampir total. Negative/safety 16/16 PASS untuk kedua mode; UI checks 55 PASS. Detail trace, CSV, laporan, dan overlay di D:\Codex\Outputs\OBS-CunTrack\0.8.11\. Stimulus prosedural sintetis, bukan bukti performa kamera asli.
 - Reentry tidak mengorbankan gate: raw score tinggi saja tidak cukup; kandidat rival/ambigu tetap ditolak dan kunci ulang butuh dua frame konsisten.
 - Header tetap berisi logo dan nama AB Track / Studio Kamera, selector mode Dasar / Lanjutan / Ahli, pil status koneksi (Demo offline atau OBS Terhubung), tombol roda gigi (Setelan), serta tombol minimize, maximize, dan tutup.
 - Mode hanya mengubah tampilan kontrol. Berpindah mode tidak mengubah target, framing, zoom, setelan, atau koneksi OBS.
@@ -48,7 +50,7 @@ Saat tidak live, klik Tahan di versi lama, lalu tutup aplikasi lamanya.
 Biarkan scene dan sumber kamera yang sudah berfungsi seperti semula.
 Khususnya, JANGAN ganti nama "CunTrack - Frame": ini nama scene di OBS,
 bukan nama program. Tidak perlu menambah kamera atau menyusun ulang PiP.
-Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.10.exe atau Mulai-AB-Track.cmd.
+Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.11.exe atau Mulai-AB-Track.cmd.
 Mulanya Demo offline di layar utama. Jangan buka dua versi untuk mengontrol kamera bersamaan.
 
 APA YANG DIBUAT LEBIH MULUS?

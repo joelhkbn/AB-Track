@@ -386,7 +386,7 @@ public sealed partial class AppForm {
             restore,expertExpand,expDetailLabel});
         // Options drawer
         optTitle=Caption("optTitle","Setelan",16,true);
-        optSub=Caption("optSub","Aplikasi & pembaruan",11,false);
+        optSub=Caption("optSub","Aplikasi & update",11,false);
         holdLabel=Caption("holdLabel","Tahan (dtk)",12,true);
         detailLabel=Caption("detailLabel","Detail tracking",12,true);
         optInfo=Caption("optInfo","Analisis maks. 8 Hz · frame tetap",10,false);

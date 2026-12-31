@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly:System.Reflection.AssemblyProduct("AB Track")]
 [assembly:System.Reflection.AssemblyDescription("Dibuat oleh Joel Hukubun")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) Joel Hukubun")]
-[assembly:System.Reflection.AssemblyVersion("0.8.10.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.8.10.0")]
+[assembly:System.Reflection.AssemblyVersion("0.8.11.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.8.11.0")]
 namespace CunTrack {
 public static class Theme {
  public static bool Dark=false;
