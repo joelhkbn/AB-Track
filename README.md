@@ -1,6 +1,6 @@
-# AB Track 0.8.6
+# AB Track 0.8.7
 
-> **Rilis eksperimen / hotfix pratinjau.** Full QA dilewati sesuai arahan Joel. Gunakan setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Ini bukan rilis stabil dan tidak dipromosikan sebagai pembaruan otomatis; rilis stabil terakhir tetap v0.8.5.
+> **Kandidat lokal 0.8.7 (belum dipublikasikan).** Fokus perubahan: centering target terkunci tanpa headroom 5% dan tanpa deadzone Goal. Full QA dilewati sesuai arahan Joel. Gunakan setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Ini bukan rilis stabil dan tidak dipromosikan sebagai pembaruan otomatis; rilis stabil terakhir tetap v0.8.5.
 
 Kalau WL jalan dari ujung ke ujung panggung, kamu bisa pilih orangnya sekali dan biarkan AB Track menggeser bingkai di OBS. Kamu tetap pegang kendali atas pergantian scene.
 
@@ -10,7 +10,7 @@ Kalau WL jalan dari ujung ke ujung panggung, kamu bisa pilih orangnya sekali dan
 
 ## Coba dulu tanpa OBS
 
-1. Ekstrak paket portabel dan buka **AB-Track-0.8.6.exe**. Aplikasi langsung masuk **Demo offline** di layar utama operator.
+1. Ekstrak paket portabel dan buka **AB-Track-0.8.7.exe**. Aplikasi langsung masuk **Demo offline** di layar utama operator.
 2. Tunggu figur hijau agak jauh dari figur ungu. Tarik kotak rapat dari kepala sampai dada, termasuk selempangnya. Klik **Kunci pilihan**.
 3. Perhatikan garis putih putus-putus. Itu batas gambar yang akan tayang. Geser **Zoom** kalau badan terlalu banyak terpotong. Coba 1,30× kalau mau mimbar ikut masuk.
 4. Biarkan figur hijau lewat di belakang mimbar. Saat dia hilang, lihat pil status di Preview (Dasar) atau baris status di bawah Preview (Lanjutan/Ahli). Ketika dia kembali, angka **1/2** berarti aplikasi sudah melihat satu kandidat dan menunggu satu gambar lagi sebelum mengikuti.
@@ -90,7 +90,7 @@ Build.cmd
 Build.cmd test
 ```
 
-Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak di terminal, biasanya `bin` atau `D:\Codex\Build\OBS-CunTrack\0.8.6\Release\AnyCPU`. Paket portabel berisi EXE, `Mulai-AB-Track.cmd` dan `Baca-Dulu.txt`.
+Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak di terminal, biasanya `bin` atau `D:\Codex\Build\OBS-CunTrack\0.8.7\Release\AnyCPU`. Paket portabel berisi EXE, `Mulai-AB-Track.cmd` dan `Baca-Dulu.txt`.
 
 Tes memakai gambar sintetis, WebSocket simulasi, server HTTP loopback, dan registry uji di bawah `HKCU\Software\AB-Track-QA` (tidak menyentuh startup asli). `RecoveryChecks` menjalankan loop Demo dari EXE pada interval simulasi 125 ms. Di tick 235 WL hilang. Di tick 250 pola awal cocok lagi. Di tick 251 aplikasi kembali mengikuti. Status sebelum konfirmasi tergantung lama kehilangan dan nilai Tahan.
 

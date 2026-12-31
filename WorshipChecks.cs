@@ -274,8 +274,8 @@ class WorshipChecks {
         var c=new Controller{ExternalMotion=true};
         using(var b=Scene(120,34,0,0,true)) c.Lock(new Pixels(b),new Rectangle(103,58,34,50));
         for(int i=0;i<8;i++)using(var b=Scene(120,34,0,0,true))c.Tick(new Pixels(b),.125);
-        double targetY=83/180.0+.105/1.5;
-        Check(Math.Abs(c.Goal.Y-targetY)<.004,"framing 5% lower, y="+c.Goal.Y.ToString("F3"));
+        double targetY=83/180.0;
+        Check(Math.Abs(c.Goal.Y-targetY)<.004,"framing centered, y="+c.Goal.Y.ToString("F3"));
         using(var b=Scene(120,34,0,3,false))c.Tick(new Pixels(b),.125);
         Check(c.State=="HOLD","no jump to similar person 31px away when speaker disappears");
         for(int i=0;i<23;i++)using(var b=Scene(120,34,0,3,false))c.Tick(new Pixels(b),.125);
