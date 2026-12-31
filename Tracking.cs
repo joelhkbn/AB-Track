@@ -77,11 +77,13 @@ public class Controller {
   double centerX=Box.X+Box.Width*.5,centerY=Box.Y+Box.Height*.5;
   double extrapolate=Math.Min(.30,Math.Max(.01,seconds));
   double px=centerX+Clamp(vx*extrapolate,-27,27),py=centerY+Clamp(vy*extrapolate,-22,22);
-  int r=(int)Clamp(Math.Max(20,w*.085)+Math.Min(20,Math.Abs(vx*seconds)*.6),20,54);
-  int step=r>40?5:4;var all=new System.Collections.Generic.List<Match>(2200);Match best=new Match{Rank=-2};
+  int r=(int)Clamp(Math.Max(24,w*.125)+14+Math.Min(20,Math.Abs(vx*seconds)*.7),24,64);
+  int step=r>48?6:(r>36?5:4);var all=new System.Collections.Generic.List<Match>(3200);Match best=new Match{Rank=-2};
   foreach(double scale in new double[]{.88,.95,1,1.06,1.14,origW/(double)Box.Width}){
    int rw=(int)Clamp(Math.Round(Box.Width*scale),Math.Max(12,origW*.58),Math.Min(w*.60,origW*1.90));int rh=(int)Clamp(Math.Round(origH*rw/(double)origW),Math.Max(16,origH*.58),Math.Min(h*.93,origH*1.90));if(rw>w||rh>h)continue;
-   int ox=(int)Math.Round(px-rw*.5),oy=(int)Math.Round(py-rh*.5);int x0=Math.Max(0,ox-r),x1=Math.Min(w-rw,ox+r),y0=Math.Max(0,oy-r),y1=Math.Min(h-rh,oy+r);
+   int ox0=(int)Math.Round(Math.Min(centerX,px)-rw*.5),ox1=(int)Math.Round(Math.Max(centerX,px)-rw*.5);
+   int oy0=(int)Math.Round(Math.Min(centerY,py)-rh*.5),oy1=(int)Math.Round(Math.Max(centerY,py)-rh*.5);
+   int x0=Math.Max(0,ox0-r),x1=Math.Min(w-rw,ox1+r),y0=Math.Max(0,oy0-r),y1=Math.Min(h-rh,oy1+r);
    for(int y=y0;y<=y1;y+=step)for(int x=x0;x<=x1;x+=step){var a=Eval(f,new Rectangle(x,y,rw,rh),px,py,r);if(a.Valid){all.Add(a);if(a.Rank>best.Rank)best=a;}}
   }
   var exact=Eval(f,Box,px,py,r);if(exact.Valid){all.Add(exact);if(exact.Rank>best.Rank)best=exact;}
@@ -125,6 +127,10 @@ public class Controller {
  bool MotionConsistent(Rectangle r,double dt){if(!In(r))return false;double cx=Box.X+Box.Width*.5,cy=Box.Y+Box.Height*.5,px=cx+Clamp(vx*Math.Min(.24,dt),-13,13),py=cy+Clamp(vy*Math.Min(.24,dt),-10,10);
   double dx=r.X+r.Width*.5-px,dy=r.Y+r.Height*.5-py;double ratio=r.Width/(double)Box.Width;
   return Math.Abs(dx)<=Math.Max(9,Box.Width*.32)&&Math.Abs(dy)<=Math.Max(7,Box.Height*.23)&&ratio>=.82&&ratio<=1.20;
+ }
+ bool VisibleConsistent(Rectangle r,double dt){if(!In(r))return false;double cx=Box.X+Box.Width*.5,cy=Box.Y+Box.Height*.5;
+  double dx=r.X+r.Width*.5-cx,dy=r.Y+r.Height*.5-cy;double ratio=r.Width/(double)Box.Width,ratioH=r.Height/(double)Box.Height;
+  return Math.Abs(dx)<=Math.Max(12,Box.Width*.48)&&Math.Abs(dy)<=Math.Max(11,Box.Height*.32)&&ratio>=.78&&ratio<=1.28&&ratioH>=.78&&ratioH<=1.28;
  }
  double MinWeak{get{return Sensitivity==0?.62:Sensitivity==2?.50:.55;}}
  bool WeakCandidate(Pixels f,Match candidate,Match alt,double dt,out PartMatch parts){
@@ -225,6 +231,82 @@ public class Controller {
    if(bts>0&&bts>=bestTorso-.07&&best.Quality>=cand.Quality-.10)return none;
   }
   evidence=bestP;torsoScore=bestTorso;bothStrong=bestBoth;return cand;
+ }
+ // Robust visible-patch consensus: intact head/shoulder/side/lower patches vote; covered chest is an outlier.
+ int VisibleConsensus(Pixels f,Rectangle r,out double score,out int regions){
+  score=0;regions=0;if(!In(r))return 0;
+  Offsets(r.Width,r.Height);int start=r.Y*f.Pitch+r.X;
+  int hm=0,hn=0,lm=0,ln=0,rm=0,rn=0,bm=0,bn=0,colorMatched=0,both=0;
+  for(int row=0;row<NY;row++)for(int col=0;col<NX;col++){
+   int k=row*NX+col,a=start+offsets[k],b=a+spanX,c=a+spanY,d=c+spanX;
+   int vl=Pixels.Average(f.IL,a,b,c,d,area),u=Pixels.Average(f.IU,a,b,c,d,area),v=Pixels.Average(f.IV,a,b,c,d,area);
+   double dl=Math.Abs(vl-anchor.L[k]),dc=Math.Abs(u-anchor.U[k])+Math.Abs(v-anchor.V[k]);
+   bool cm=dc<=32,lumaOk=dl<=42;
+   if(cm){colorMatched++;if(lumaOk)both++;}
+   if(row<4){hn++;if(cm)hm++;}
+   else{
+    if(col<=2){ln++;if(cm)lm++;}
+    if(col>=7){rn++;if(cm)rm++;}
+    if(row>=10){bn++;if(cm)bm++;}
+   }
+  }
+  double hr=hm/(double)hn,lr=lm/(double)ln,rr=rm/(double)rn,br=bm/(double)bn;
+  if(hr>=.45)regions++;if(lr>=.35)regions++;if(rr>=.35)regions++;if(br>=.40)regions++;
+  if(colorMatched<36||both<22||regions<2)return 0;
+  score=(colorMatched+.5*both)/120.0+.08*regions;return colorMatched;
+ }
+ Match FindVisible(Pixels f,Match best,Match alt,double dt,out PartMatch evidence,out double visScore){
+  evidence=new PartMatch();visScore=0;Match none=new Match();
+  if(ambiguityHold)return none;
+  double mx=0,my=0,mconf=0;bool motionOk=EstimateTorsoMotion(f,dt,out mx,out my,out mconf);
+  double cx=Box.X+Box.Width*.5,cy=Box.Y+Box.Height*.5;
+  double px=cx+(motionOk?Clamp(mx,-20,20):Clamp(vx*Math.Min(.24,dt),-18,18));
+  double py=cy+(motionOk?Clamp(my,-16,16):Clamp(vy*Math.Min(.24,dt),-12,12));
+  int radius=Math.Min(9,Math.Max(5,(int)Math.Round(w*.026)));
+  int radiusX=Math.Min(13,radius+(int)Math.Ceiling(Math.Abs(px-cx)));
+  int radiusY=Math.Min(11,radius+(int)Math.Ceiling(Math.Abs(py-cy)));
+  int topN=0;var topR=new Rectangle[4];var topV=new double[4];var topRaw=new double[4];
+  foreach(double scale in new double[]{.92,1,1.08}){
+   int rw=(int)Math.Round(Box.Width*scale),rh=(int)Math.Round(origH*rw/(double)origW);
+   int x0=(int)Math.Round(cx-rw*.5),y0=(int)Math.Round(cy-rh*.5);
+   for(int y=y0-radiusY;y<=y0+radiusY;y++)for(int x=x0-radiusX;x<=x0+radiusX;x++){
+    var r=new Rectangle(x,y,rw,rh);if(!In(r)||!VisibleConsistent(r,dt))continue;
+    double rx=r.X+r.Width*.5,ry=r.Y+r.Height*.5;
+    double dPred=Math.Abs(rx-px)+Math.Abs(ry-py),dLast=Math.Abs(rx-cx)+Math.Abs(ry-cy);
+    double vs;int rg;int mc=VisibleConsensus(f,r,out vs,out rg);if(mc==0)continue;
+    double rank=vs-.012*Math.Min(dPred,dLast);
+    int low=-1;double lowRank=rank;
+    if(topN<4){low=topN++;lowRank=-9;}
+    else{int wi=0;for(int i=1;i<4;i++)if(topV[i]<topV[wi])wi=i;if(rank<=topV[wi])continue;low=wi;}
+    topR[low]=r;topV[low]=rank;topRaw[low]=vs;
+   }
+  }
+  Rectangle bestR=Rectangle.Empty;double bestV=0,bestRaw=0;Match cand=new Match();double bestCombined=-9;
+  for(int i=0;i<topN;i++){
+   var m=Eval(f,topR[i],px,py,radius);if(!m.Valid||m.Quality<.15||m.C<.30)continue;
+   double combined=topV[i]+.20*m.Quality;
+   if(combined>bestCombined){bestCombined=combined;bestR=topR[i];bestV=topV[i];bestRaw=topRaw[i];cand=m;}
+  }
+  foreach(var g in new[]{best,alt}){
+   if(!g.Valid||!In(g.R))continue;
+   double gvs;int grg;int gmc=VisibleConsensus(f,g.R,out gvs,out grg);
+   if(gmc<=0||g.Quality<.15||g.C<.30)continue;
+   double brx=g.R.X+g.R.Width*.5,bry=g.R.Y+g.R.Height*.5;
+   double dPred=Math.Abs(brx-px)+Math.Abs(bry-py),dLast=Math.Abs(brx-cx)+Math.Abs(bry-cy);
+   double grank=gvs-.004*Math.Min(dPred,dLast);
+   double gcombined=grank+.20*g.Quality;
+   if(gcombined>bestCombined){bestCombined=gcombined;bestR=g.R;bestV=grank;bestRaw=gvs;cand=g;}
+  }
+  if(bestR.IsEmpty)return none;
+  if(alt.Valid&&Separate(bestR,alt.R)){
+   double avs;int arg;int am=VisibleConsensus(f,alt.R,out avs,out arg);
+   if(am>0&&(avs>=bestRaw-.10||alt.Quality>cand.Quality+.12))return none;
+  }
+  if(best.Valid&&Separate(bestR,best.R)){
+   double bvs;int brg;int bm=VisibleConsensus(f,best.R,out bvs,out brg);
+   if(bm>0&&bvs>=bestRaw-.10)return none;
+  }
+  evidence=Parts(f,bestR);visScore=bestRaw;return cand;
  }
  public void Lock(Pixels f,Rectangle r){
   r=Rectangle.Intersect(new Rectangle(0,0,f.W,f.H),r);
@@ -515,6 +597,17 @@ public class Controller {
     bool overrideGate=(!abrupt&&!reconfirm)||headCompromised;
     double cap=Clamp(HoldSeconds+.65,1.4,10.0);
     if(overrideGate&&(weakSpan<cap||both||headCompromised||jumpHold)){best=torso;weak=true;weakTorso=true;good=false;Score=best.Quality;AnchorColor=best.C;PartsAgreed=tp.Strong;AnchorParts=tp.TopTwo;part=tp;}
+   }
+  }
+  // Visible-patch bridge when chest/torso anchor is covered by hand+mic; intact parts + continuity + uniqueness only.
+  if(!weak&&!ambiguous&&continuing&&everStrong>=3&&!ambiguityHold&&(!good||abrupt||reconfirm||jumpHold)){
+   PartMatch vp;double vs;double rawBefore=best.Valid?best.Quality:0;
+   var vis=FindVisible(f,best,alt,dt,out vp,out vs);
+   if(vis.Valid){
+    bool headCompromised=vp.Head<.78||vp.ColorHead<.78;
+    bool strongVisible=vs>=1.15&&(vp.Head>=.75||vp.ColorHead>=.80);
+    bool overrideGate=(!abrupt&&!reconfirm)||headCompromised||rawBefore<.72||strongVisible;
+    if(overrideGate){best=vis;weak=true;weakTorso=false;good=false;Score=best.Quality;AnchorColor=best.C;PartsAgreed=vp.Strong;AnchorParts=vp.TopTwo;part=vp;}
    }
   }
   if((jumpHold||abrupt||reconfirm)&&!weak){Hold(seconds,dt,false);return;}
