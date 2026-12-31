@@ -8,9 +8,58 @@ using System.Windows.Forms;
 [assembly:System.Reflection.AssemblyProduct("AB Track")]
 [assembly:System.Reflection.AssemblyDescription("Dibuat oleh Joel Hukubun")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) Joel Hukubun")]
-[assembly:System.Reflection.AssemblyVersion("0.8.9.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.8.9.0")]
+[assembly:System.Reflection.AssemblyVersion("0.8.10.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.8.10.0")]
 namespace CunTrack {
+public static class Theme {
+ public static bool Dark=false;
+ public static Color Ink{get{return Dark?Color.FromArgb(244,242,252):Color.FromArgb(28,26,43);}}
+ public static Color Slate{get{return Dark?Color.FromArgb(190,186,210):Color.FromArgb(108,104,128);}}
+ public static Color Muted{get{return Dark?Color.FromArgb(158,154,182):Color.FromArgb(122,118,142);}}
+ public static Color Paper{get{return Dark?Color.FromArgb(16,15,24):Color.FromArgb(244,244,249);}}
+ public static Color Card{get{return Dark?Color.FromArgb(26,24,39):Color.White;}}
+ public static Color CardBorder{get{return Dark?Color.FromArgb(58,53,82):Color.FromArgb(229,227,239);}}
+ public static Color RowLine{get{return Dark?Color.FromArgb(50,46,70):Color.FromArgb(236,234,243);}}
+ public static Color Line{get{return Dark?Color.FromArgb(54,50,74):Color.FromArgb(231,230,240);}}
+ public static Color Purple{get{return Dark?Color.FromArgb(166,134,255):Color.FromArgb(108,75,232);}}
+ public static Color PurpleDeep{get{return Dark?Color.FromArgb(190,170,255):Color.FromArgb(90,57,214);}}
+ public static Color PurpleSoft{get{return Dark?Color.FromArgb(58,46,94):Color.FromArgb(240,236,255);}}
+ public static Color Green{get{return Dark?Color.FromArgb(84,224,170):Color.FromArgb(26,117,88);}}
+ public static Color GreenSoft{get{return Dark?Color.FromArgb(28,64,54):Color.FromArgb(233,247,241);}}
+ public static Color Amber{get{return Dark?Color.FromArgb(255,196,90):Color.FromArgb(151,83,2);}}
+ public static Color AmberSoft{get{return Dark?Color.FromArgb(72,52,24):Color.FromArgb(255,248,236);}}
+ public static Color Danger{get{return Dark?Color.FromArgb(255,116,138):Color.FromArgb(186,38,56);}}
+ public static Color DangerSoft{get{return Dark?Color.FromArgb(78,32,44):Color.FromArgb(253,240,243);}}
+ public static Color NeutralSoft{get{return Dark?Color.FromArgb(46,43,64):Color.FromArgb(243,242,248);}}
+ public static Color Field{get{return Dark?Color.FromArgb(21,19,32):Color.White;}}
+ public static Color FieldBorder{get{return Dark?Color.FromArgb(72,66,100):Color.FromArgb(221,217,234);}}
+ public static Color Header{get{return Dark?Color.FromArgb(22,20,34):Color.White;}}
+ public static Color Hover{get{return Dark?Color.FromArgb(48,42,70):Color.FromArgb(244,242,250);}}
+ public static Color SegBack{get{return Dark?Color.FromArgb(38,34,55):Color.FromArgb(238,236,246);}}
+ public static Color SegBorder{get{return Dark?Color.FromArgb(66,60,92):Color.FromArgb(226,223,238);}}
+ public static Color ButtonFace{get{return Dark?Color.FromArgb(36,33,54):Color.White;}}
+ public static Color ButtonHover{get{return Dark?Color.FromArgb(48,42,70):Color.FromArgb(249,248,253);}}
+ public static Color ButtonDown{get{return Dark?Color.FromArgb(56,48,84):Color.FromArgb(239,237,248);}}
+ public static Color ButtonBorder{get{return Dark?Color.FromArgb(68,62,96):Color.FromArgb(221,219,233);}}
+ public static Color PillGreenBack{get{return Dark?Color.FromArgb(28,64,54):Color.FromArgb(246,251,249);}}
+ public static Color PillGreenBorder{get{return Dark?Color.FromArgb(50,104,86):Color.FromArgb(214,237,226);}}
+ public static Color PillGreenFore{get{return Dark?Color.FromArgb(84,224,170):Color.FromArgb(23,110,81);}}
+ public static Color PillPurpleBack{get{return Dark?Color.FromArgb(58,46,94):Color.FromArgb(243,238,255);}}
+ public static Color PillPurpleBorder{get{return Dark?Color.FromArgb(92,72,140):Color.FromArgb(223,213,255);}}
+ public static Color PillPurpleFore{get{return Dark?Color.FromArgb(190,170,255):Color.FromArgb(90,57,214);}}
+ public static Color PillGrayBack{get{return Dark?Color.FromArgb(46,43,64):Color.FromArgb(244,244,249);}}
+ public static Color PillGrayBorder{get{return Dark?Color.FromArgb(68,62,96):Color.FromArgb(226,224,235);}}
+ public static Color PillGrayFore{get{return Dark?Color.FromArgb(190,186,210):Color.FromArgb(94,90,115);}}
+ public static Color PillSubFore{get{return Dark?Color.FromArgb(176,170,200):Color.FromArgb(85,115,105);}}
+ public static Color SliderTrack{get{return Dark?Color.FromArgb(64,58,88):Color.FromArgb(231,228,241);}}
+ public static Color SliderFill{get{return Dark?Color.FromArgb(166,134,255):Color.FromArgb(112,79,236);}}
+ public static Color SliderKnob{get{return Dark?Color.FromArgb(244,242,252):Color.White;}}
+ public static Color DisabledText{get{return Dark?Color.FromArgb(126,122,150):Color.FromArgb(150,146,166);}}
+ public static Color DisabledText2{get{return Dark?Color.FromArgb(134,130,158):Color.FromArgb(155,151,170);}}
+ public static Color SubtleText{get{return Dark?Color.FromArgb(190,186,210):Color.FromArgb(94,90,115);}}
+ public static Color Halo1{get{return Dark?Color.FromArgb(48,96,58,150):Color.FromArgb(120,236,230,255);}}
+ public static Color Halo2{get{return Dark?Color.FromArgb(40,54,36,86):Color.FromArgb(80,233,246,241);}}
+}
 public sealed class Preview:Panel {
  public Bitmap Pic;public Rectangle Selection{get;set;} public Rectangle Tracking;public Window View=Window.Wide;public bool Drag,Overlay=true,HasWindow=false,SelectionEnabled=true;public bool Degraded=false,Hold=false;Point anchor;public event Action Began,Selected;
  public string StatusText="",StatusNote=""; public Color StatusDotColor=Color.FromArgb(31,167,116);
@@ -236,13 +285,13 @@ public sealed partial class AppForm:Form {
  Candidate Choose(System.Collections.Generic.List<Candidate> candidates){Candidate suggested=Binding.Obvious(candidates);
  if(suggested!=null)return suggested;if(candidates.Count==0)throw new Exception("Tidak ada sumber kamera/video langsung yang terlihat di scene CunTrack - Frame. Tambahkan kamera yang sudah ada (Add Existing), hidupkan ikon mata, lalu coba lagi.");
  using(var dlg=new Form{Text="Pilih sumber kamera",StartPosition=FormStartPosition.CenterParent,Size=new Size(520,320),Padding=new Padding(16,0,16,0),Icon=Icon,MinimumSize=new Size(470,280),BackColor=Paper,ForeColor=Ink,Font=Font,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false}){
- var list=new ListBox{Dock=DockStyle.Fill,AccessibleName="Sumber OBS",DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=36,HorizontalScrollbar=true,BorderStyle=BorderStyle.None,IntegralHeight=false};list.Font=Font;list.DrawItem+=DrawCamera;
+ var list=new ListBox{Dock=DockStyle.Fill,AccessibleName="Sumber OBS",DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=36,HorizontalScrollbar=true,BorderStyle=BorderStyle.None,IntegralHeight=false,BackColor=Theme.Field,ForeColor=Theme.Ink};list.Font=Font;list.DrawItem+=DrawCamera;
  foreach(var c in candidates) {
     list.Items.Add(c);
     list.HorizontalExtent=Math.Max(list.HorizontalExtent,TextRenderer.MeasureText(c.ToString(),list.Font).Width+24);
  }
  var note=Caption("prompt","Pilih kamera pembicara. Pastikan yang dipilih adalah sumber video kamera, bukan layar ayat.",10,true); note.Dock=DockStyle.Top;note.Height=64;note.Padding=new Padding(0,4,0,4);
- var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=58,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(0,8,0,8)};var ok=ButtonFor("choose","Pilih sumber",null,true,"");ok.Enabled=false;ok.Size=new Size(124,36);ok.DialogResult=DialogResult.OK;var cancel=ButtonFor("cancel","Batal",null,false,"");cancel.Size=new Size(88,36);cancel.DialogResult=DialogResult.Cancel;buttons.Controls.Add(ok);buttons.Controls.Add(cancel);dlg.AcceptButton=ok;dlg.CancelButton=cancel;list.SelectedIndexChanged+=(o,e)=>ok.Enabled=list.SelectedIndex>=0;dlg.Controls.Add(list);dlg.Controls.Add(buttons);dlg.Controls.Add(note);list.SelectedIndex=-1;
+ var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=58,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(0,8,0,8),BackColor=Theme.Paper};var ok=ButtonFor("choose","Pilih sumber",null,true,"");ok.Enabled=false;ok.Size=new Size(124,36);ok.DialogResult=DialogResult.OK;var cancel=ButtonFor("cancel","Batal",null,false,"");cancel.Size=new Size(88,36);cancel.DialogResult=DialogResult.Cancel;buttons.Controls.Add(ok);buttons.Controls.Add(cancel);dlg.AcceptButton=ok;dlg.CancelButton=cancel;list.SelectedIndexChanged+=(o,e)=>ok.Enabled=list.SelectedIndex>=0;dlg.Controls.Add(list);dlg.Controls.Add(buttons);dlg.Controls.Add(note);list.SelectedIndex=-1;
  return dlg.ShowDialog(this)==DialogResult.OK?(Candidate)list.SelectedItem:null;}}
  async void ConnectNow(){if(busy||socket!=null)return;Detach(false);busy=true;int g=epoch;var s=new SocketObs();socket=s;string pass=pwd.Text;pwd.Clear();external="Menghubungkan ke komputer ini…";RefreshUI();
  try{await s.Open((int)port.Value,pass);pass=null;if(g!=epoch||closing)return;external="Login berhasil. Mencari sumber kamera di CunTrack - Frame...";RefreshUI();
@@ -250,7 +299,7 @@ public sealed partial class AppForm:Form {
  var b=new Binding(s,choice){PreviewWidth=detail.SelectedIndex==1?1280:960};await b.Attach();if(g!=epoch||closing)return;
  using(var first=await b.Frame()){if(g!=epoch||closing)return;pane.SetImage(new Bitmap(first));}
  bind=b;tr.SeedView(b.InitialView());camera.Text=choice.Name;external=b.CanTrack?"OBS "+s.ServerVersion+" / "+choice.Name+" terhubung. Tarik kotak di pembicara untuk mulai.":"Gambar tersedia; tracking belum aktif. Rasio "+b.SW+"x"+b.SH+" vs kanvas "+b.CW+"x"+b.CH+" berbeda. Samakan rasio kamera dan kanvas di OBS."; }
- catch(Exception ex){if(g==epoch&&!closing){bool authed=s.Phase=="TERSAMBUNG";Detach(false);external=(authed?"Login berhasil; scene/sumber perlu diperiksa: ":"Tidak tersambung: ")+ex.Message;RefreshUI();MessageBox.Show(this,external,"AB Track "+AppInfo.Version+" — bantuan koneksi",MessageBoxButtons.OK,MessageBoxIcon.Information);}}finally{busy=false;RefreshUI();}}
+ catch(Exception ex){if(g==epoch&&!closing){bool authed=s.Phase=="TERSAMBUNG";Detach(false);external=(authed?"Login berhasil; scene/sumber perlu diperiksa: ":"Tidak tersambung: ")+ex.Message;RefreshUI();ShowNotice("AB Track "+AppInfo.Version+" — bantuan koneksi",external);}}finally{busy=false;RefreshUI();}}
  void Pause(){epoch++;selecting=false;pane.Selection=Rectangle.Empty;tr.Pause();external="Frame ditahan. Pilih kotak baru untuk lanjut.";AddDebugLog("Frame ditahan manual.");RefreshUI();}
  // Use one OBS screenshot for the display and the matching analysis, so selection never trails the preview.
  Size AnalysisSize(Bitmap frame) {

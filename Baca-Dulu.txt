@@ -1,5 +1,5 @@
-=== AB Track 0.8.9
-PERINGATAN KANDIDAT LOKAL 0.8.9: belum dipublikasikan, bukan rilis stabil, dan bukan untuk pembaruan otomatis. Full QA dilewati atas arahan Joel. Perubahan fokus pada tracking natural gait, putar badan/side-turn, mimbar, dan reentry target yang sama tanpa drift atau rival lock; ditambah outline target aktual putus-putus di Preview operator. Fondasi visible-part continuity v0.8.8 dipertahankan. Verifikasi v0.8.9 memakai uji offline sintetis v2b, bukan footage asli/kamera live. Pakai setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Cadangkan setelan dan siapkan Wide Manual. Rilis stabil terakhir tetap v0.8.5.
+=== AB Track 0.8.10
+PERINGATAN KANDIDAT LOKAL 0.8.10: belum dipublikasikan, bukan rilis stabil, dan bukan untuk pembaruan otomatis. Full QA dilewati atas arahan Joel. Patch ini hanya UI: mode gelap opsional (default Light, tersimpan) dengan tema charcoal/purple kontras tinggi di semua mode, drawer, dan dialog, ditambah outline target aktual putus-putus di Preview operator. Tracking.cs dan hasil uji offline sintetis v2b v0.8.9 tidak diubah. Verifikasi v0.8.9 memakai stimulus prosedural sintetis, bukan footage asli/kamera live. Pakai setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Cadangkan setelan dan siapkan Wide Manual. Rilis stabil terakhir tetap v0.8.5.
 Pilih WL saat belum berhimpitan. Tarik kotak rapat mencakup kepala dan dada, lalu Kunci pilihan.
 Saat HOLD atau LOST, aplikasi mencari pola awal di seluruh gambar. Butuh dua gambar berurutan yang cocok. Orang yang sama dikunci ulang otomatis walau muncul dari sisi lain. Kalau muncul pesan dua target mirip, pilih ulang manual.
 Bingkai mengikuti pusat target terkunci tanpa headroom 5% dan tanpa deadzone Goal; gerak kamera tetap dibatasi agar tidak snap. Zoom 1,3x memberi ruang tambahan.
@@ -8,7 +8,8 @@ Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 
 Uji di gladi. Hasil pelacakan bergantung pada cahaya, jarak, dan kemiripan pakaian.
 Dibuat oleh Joel Hukubun
 
-TRACKING KAMERA 0.8.9
+TRACKING KAMERA 0.8.10
+- Mode gelap opsional di Setelan: toggle Mode gelap, default Light, pilihan disimpan sebagai uiTheme. Tema charcoal/purple kontras tinggi berlaku di mode Dasar, Lanjutan, Ahli, drawer Setelan, Koneksi OBS, dialog sumber/pembaruan/Tentang, field, slider, badge, dan log. Toggle dapat dijangkau keyboard; tata letak 900x650 dan 500x580 tetap rapi. Mengganti tema tidak mengubah tracking, target, framing, OBS, atau startup.
 - Konsensus patch terlihat dan mask foreground/torso-core menjaga lock saat dada/muka tertutup atau badan terhalang mimbar; mimbar/latar tidak boleh menjadi bukti lock, bagian terhalang tidak dipelajari, dan ukuran/zoom ditahan saat bukti lemah.
 - Reidentifikasi visible-part saat HOLD/LOST hanya untuk kandidat dengan bukti bagian terlihat kuat, pemeriksaan rival/ambigu, dan konfirmasi dua frame konsisten; kandidat rival tidak dikunci.
 - Pencarian lokal adaptif dua sumbu di sekitar posisi reliable terakhir dan proyeksi kecepatan, termasuk hipotesis reversal dan perubahan skala jongkok/berdiri; tetap dibatasi dan wajib bukti identitas unik.
@@ -47,7 +48,7 @@ Saat tidak live, klik Tahan di versi lama, lalu tutup aplikasi lamanya.
 Biarkan scene dan sumber kamera yang sudah berfungsi seperti semula.
 Khususnya, JANGAN ganti nama "CunTrack - Frame": ini nama scene di OBS,
 bukan nama program. Tidak perlu menambah kamera atau menyusun ulang PiP.
-Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.9.exe atau Mulai-AB-Track.cmd.
+Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.10.exe atau Mulai-AB-Track.cmd.
 Mulanya Demo offline di layar utama. Jangan buka dua versi untuk mengontrol kamera bersamaan.
 
 APA YANG DIBUAT LEBIH MULUS?

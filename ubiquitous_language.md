@@ -1,4 +1,4 @@
-# AB Track 0.8.9
+# AB Track 0.8.10
 
 Istilah tampilan dan panduan operator di bawah ini berlaku untuk jendela utama dan dialog Pilih sumber kamera.
 
@@ -22,6 +22,7 @@ Istilah tampilan dan panduan operator di bawah ini berlaku untuk jendela utama d
 
 - **Preview** menampilkan gambar sumber atau simulasi. **Bingkai tayang** adalah garis putih putus-putus yang menandai area hasil potong.
 - **Outline target aktual** adalah garis putus-putus berwarna di Preview yang mengelilingi kotak target pelacak: hijau untuk **LOCK/TRACKING**, kuning untuk **DEGRADED**, kuning pada kotak terakhir yang andal saat **HOLD**, dan tersembunyi saat **LOST**. Gaya, warna, dan pola putusnya berbeda dari **Bingkai tayang** putih; outline ini hanya digambar di Preview dan tidak pernah masuk output OBS.
+- **Mode gelap** adalah tema tampilan opsional di drawer **Setelan** (toggle **Mode gelap**), default **Light** dan tersimpan sebagai `uiTheme` untuk pengguna ini. Tema charcoal/purple kontras tinggi berlaku di semua mode, drawer, dialog, field, slider, badge, dan log; toggle bisa dijangkau Tab. Mengganti tema hanya mengubah tampilan, tidak mengubah target, tracking, framing, OBS, atau startup.
 - **Kunci pilihan** mulai mengikuti pembicara dalam kotak yang ditarik operator.
 - **Tahan** menghentikan gerakan di posisi terakhir. **Esc** berlaku saat jendela aktif; **Spasi** juga menahan saat fokus di luar tombol/input. **Lebar** mengembalikan bingkai penuh.
 - **Zoom** mengatur pembesaran digital. Drawer **Setelan** (tombol roda gigi) memuat **Tahan (dtk)** (slider atau angka 0,75–10 detik, bawaan 2,40), **Detail tracking**, toggle **Mulai otomatis**, toggle **Pembaruan otomatis**, **Cek pembaruan**, status pembaruan, dan **Tentang**.

@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 namespace CunTrack {
 public static class AppInfo {
-    public const string Version="0.8.9";
+    public const string Version="0.8.10";
     public const string Product="AB Track";
     public const string Repository="joelhkbn/AB-Track";
     public const string ReleasesApi="https://api.github.com/repos/joelhkbn/AB-Track/releases?per_page=30";
@@ -56,6 +56,15 @@ public sealed class AppSettings {
     public bool AutoUpdate;
     public bool KeepSubjectSize=true;
     public string UiTier="basic";
+    public string UiTheme="light";
+    public static string NormalizeTheme(string raw){
+        if(String.IsNullOrEmpty(raw))return "light";
+        switch(raw.Trim().ToLowerInvariant()){
+            case "dark":case "gelap":return "dark";
+            case "light":case "terang":return "light";
+            default:return "light";
+        }
+    }
     public static string NormalizeTier(string raw){
         if(String.IsNullOrEmpty(raw))return "basic";
         switch(raw.Trim().ToLowerInvariant()){
@@ -85,6 +94,7 @@ public sealed class AppSettings {
             if(map.TryGetValue("keepSubjectSize",out v)&&v is bool)s.KeepSubjectSize=(bool)v;
             if(map.TryGetValue("uiTier",out v)&&v!=null)s.UiTier=NormalizeTier(Convert.ToString(v,CultureInfo.InvariantCulture));
             else if(map.TryGetValue("tier",out v)&&v!=null)s.UiTier=NormalizeTier(Convert.ToString(v,CultureInfo.InvariantCulture));
+            if(map.TryGetValue("uiTheme",out v)&&v!=null)s.UiTheme=NormalizeTheme(Convert.ToString(v,CultureInfo.InvariantCulture));
         } catch {return new AppSettings();}
         return s;
     }
@@ -97,9 +107,11 @@ public sealed class AppSettings {
             if(!String.IsNullOrEmpty(dir))Directory.CreateDirectory(dir);
             var map=new Dictionary<string,object>();
             UiTier=NormalizeTier(UiTier);
+            UiTheme=NormalizeTheme(UiTheme);
             map["autoUpdate"]=AutoUpdate;
             map["keepSubjectSize"]=KeepSubjectSize;
             map["uiTier"]=UiTier;
+            map["uiTheme"]=UiTheme;
             var js=new JavaScriptSerializer();
             string text=js.Serialize(map);
             tmp=path+".tmp-"+Guid.NewGuid().ToString("N");

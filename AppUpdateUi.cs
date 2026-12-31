@@ -21,6 +21,8 @@ public sealed partial class AppForm {
 
     void InitServices() {
         appSettings=AppSettings.Load();
+        appSettings.UiTheme=AppSettings.NormalizeTheme(appSettings.UiTheme);
+        Theme.Dark=appSettings.UiTheme=="dark";
         currentTier=AppSettings.NormalizeTier(appSettings.UiTier);
         autoStartManager=new AutoStart();
         updateService=new UpdateService();
@@ -33,6 +35,7 @@ public sealed partial class AppForm {
         keepSize.Checked=tr.KeepSubjectSize;
         autoStart.Checked=autoStartManager.IsEnabled();
         autoUpdate.Checked=appSettings.AutoUpdate;
+        if(themeToggle!=null)themeToggle.Checked=Theme.Dark;
         tips.SetToolTip(keepSize,"Ukuran kepala dan dada saat Kunci jadi acuan. Subjek menjauh: zoom in. Mendekat: zoom out.");
         tips.SetToolTip(autoStart,"Jalankan AB Track saat login Windows untuk pengguna ini. Tidak menyambung ke OBS otomatis.");
         tips.SetToolTip(autoUpdate,"Periksa rilis stabil resmi di GitHub. Pemasangan selalu meminta konfirmasi.");
@@ -58,7 +61,9 @@ public sealed partial class AppForm {
         return bind!=null || tr.Armed || selecting || busy;
     }
     void OnToggleChanged(StudioButton t) {
-        if(t==keepSize){
+        if(t==themeToggle){
+            SetTheme(t.Checked);
+        } else if(t==keepSize){
             tr.KeepSubjectSize=keepSize.Checked;
             appSettings.KeepSubjectSize=keepSize.Checked;
             string err;

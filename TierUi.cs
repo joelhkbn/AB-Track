@@ -44,10 +44,10 @@ public sealed partial class AppForm {
             string st=tr.State;
             if(diagLive.Text!=st){diagLive.Text=st;diagLive.Invalidate();}
             Color back,fore,dot;
-            if(st=="TRACKING"){back=GreenSoft;fore=Green;dot=Color.FromArgb(31,167,116);}
-            else if(st=="HOLD"||st=="DEGRADED"){back=Color.FromArgb(255,248,236);fore=Amber;dot=Color.FromArgb(216,146,44);}
-            else if(st=="LOST"){back=Color.FromArgb(253,240,243);fore=Danger;dot=Color.FromArgb(205,62,82);}
-            else {back=Color.FromArgb(243,242,248);fore=Slate;dot=Color.FromArgb(138,134,156);}
+            if(st=="TRACKING"){back=Theme.GreenSoft;fore=Theme.Green;dot=Theme.Dark?Color.FromArgb(84,224,170):Color.FromArgb(31,167,116);}
+            else if(st=="HOLD"||st=="DEGRADED"){back=Theme.AmberSoft;fore=Theme.Amber;dot=Theme.Dark?Color.FromArgb(255,196,90):Color.FromArgb(216,146,44);}
+            else if(st=="LOST"){back=Theme.DangerSoft;fore=Theme.Danger;dot=Theme.Dark?Color.FromArgb(255,116,138):Color.FromArgb(205,62,82);}
+            else {back=Theme.NeutralSoft;fore=Theme.Slate;dot=Theme.Muted;}
             diagLive.BadgeBack=back;diagLive.BadgeFore=fore;diagLive.BadgeDotColor=dot;
         }
         string cocok=Math.Round(tr.Score*100)+"%";

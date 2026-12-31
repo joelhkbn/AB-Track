@@ -6,19 +6,22 @@ using System.Windows.Forms;
 
 namespace CunTrack {
 public sealed partial class AppForm {
-    static readonly Color Ink=Color.FromArgb(28,26,43);
-    static readonly Color Slate=Color.FromArgb(108,104,128);
-    static readonly Color Muted=Color.FromArgb(122,118,142);
-    static readonly Color Paper=Color.FromArgb(244,244,249);
-    static readonly Color Purple=Color.FromArgb(108,75,232);
-    static readonly Color PurpleDeep=Color.FromArgb(90,57,214);
-    static readonly Color PurpleSoft=Color.FromArgb(240,236,255);
-    static readonly Color Line=Color.FromArgb(231,230,240);
-    static readonly Color Card=Color.White;
-    static readonly Color Green=Color.FromArgb(26,117,88);
-    static readonly Color GreenSoft=Color.FromArgb(233,247,241);
-    static readonly Color Amber=Color.FromArgb(151,83,2);
-    static readonly Color Danger=Color.FromArgb(186,38,56);
+    static Color Ink{get{return Theme.Ink;}}
+    static Color Slate{get{return Theme.Slate;}}
+    static Color Muted{get{return Theme.Muted;}}
+    static Color Paper{get{return Theme.Paper;}}
+    static Color Purple{get{return Theme.Purple;}}
+    static Color PurpleDeep{get{return Theme.PurpleDeep;}}
+    static Color PurpleSoft{get{return Theme.PurpleSoft;}}
+    static Color Line{get{return Theme.Line;}}
+    static Color Card{get{return Theme.Card;}}
+    static Color Green{get{return Theme.Green;}}
+    static Color GreenSoft{get{return Theme.GreenSoft;}}
+    static Color Amber{get{return Theme.Amber;}}
+    static Color Danger{get{return Theme.Danger;}}
+    static Color AmberSoft{get{return Theme.AmberSoft;}}
+    static Color DangerSoft{get{return Theme.DangerSoft;}}
+    static Color NeutralSoft{get{return Theme.NeutralSoft;}}
     readonly Panel shell=new StudioSurface();
     readonly Panel dockPanel=new Panel();
     readonly Panel tierPanel=new Panel();
@@ -53,7 +56,7 @@ public sealed partial class AppForm {
     Label optTitle,optSub,holdLabel,detailLabel,optInfo;
     Label netTitle,netSub,portLabel,pwdLabel,sourceLabel,netNote;
     Label tracking,sceneRow,updateStatus;
-    StudioButton autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,demo,disconnect,connect;
+    StudioButton autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,themeToggle,demo,disconnect,connect;
     readonly TrackBar holdSlider=new ZoomBar { Name="holdSlider", AccessibleName="Tahan (dtk)", AutoSize=false, TickStyle=TickStyle.None, Minimum=75, Maximum=1000, Value=240, SmallChange=5, LargeChange=100, BackColor=Color.White };
     Rectangle headerRect,previewRect,dockRect,panelRect,optionsRect,networkRect,statusRowRect;
     Rectangle logoRect,segContainerRect,tierIconRect,sceneIconRect,segTrackRect,logRect,optIconRect,netIconRect,dockDividerRect;
@@ -65,7 +68,7 @@ public sealed partial class AppForm {
 
     static Label Caption(string name,string text,float size,bool strong) {
         return new Label {
-            Name=name, Text=text, AutoSize=false, TextAlign=ContentAlignment.MiddleLeft,
+            Name=name, Text=text, AutoSize=false, TextAlign=ContentAlignment.MiddleLeft, Tag=strong?"strong":"muted",
             Font=new Font(strong?"Segoe UI Semibold":"Segoe UI",size),
             ForeColor=strong?Ink:Slate, AutoEllipsis=true, UseMnemonic=false, BackColor=Color.Transparent
         };
@@ -143,6 +146,45 @@ public sealed partial class AppForm {
         if(currentTier!="expert")expertExpanded=false;
         ApplyTier(changed);
     }
+    void SetTheme(bool dark) {
+        Theme.Dark=dark;
+        appSettings.UiTheme=dark?"dark":"light";
+        string err;
+        if(!appSettings.TrySave(out err)&&updateStatus!=null)SetUpdateStatus("Gagal menyimpan setelan: "+err);
+        if(themeToggle!=null)themeToggle.Checked=dark;
+        ApplyTheme();
+    }
+    void ApplyTheme() {
+        BackColor=Paper;ForeColor=Ink;
+        if(shell!=null)shell.BackColor=Paper;
+        foreach(Control p in new Control[]{dockPanel,tierPanel,options,network})if(p!=null)p.BackColor=Card;
+        if(debugLog!=null){debugLog.BackColor=Theme.Field;debugLog.ForeColor=Theme.Ink;}
+        if(detail!=null){detail.BackColor=Theme.Field;detail.ForeColor=Theme.Ink;}
+        if(camera!=null){camera.BackColor=Theme.Field;camera.ForeColor=Theme.Slate;}
+        if(pwd!=null){pwd.BackColor=Theme.Field;pwd.ForeColor=Theme.Ink;}
+        if(port!=null){port.BackColor=Theme.Field;port.ForeColor=Theme.Ink;}
+        if(hold!=null){hold.BackColor=Theme.Field;hold.ForeColor=Theme.Ink;}
+        foreach(Control s in new Control[]{zoom,sensitivity,motionRate,holdSlider})if(s!=null)s.BackColor=Theme.Card;
+        if(zoomText!=null){zoomText.BadgeBack=Theme.PurpleSoft;zoomText.BadgeFore=Theme.PurpleDeep;}
+        if(sensitivityValue!=null){sensitivityValue.BadgeBack=Theme.PurpleSoft;sensitivityValue.BadgeFore=Theme.PurpleDeep;}
+        if(motionValue!=null){motionValue.BadgeBack=Theme.PurpleSoft;motionValue.BadgeFore=Theme.PurpleDeep;}
+        if(themeToggle!=null)themeToggle.Checked=Theme.Dark;
+        ApplyLabelColors(this);
+        RefreshDiagnostics();
+        ShowStatus();
+        InvalidateSkins();
+        if(surface!=null){surface.Dispose();surface=null;}
+        if(shell!=null)shell.Invalidate(true);
+        if(pane!=null)pane.Invalidate();
+        foreach(Control c in new Control[]{dockPanel,tierPanel,options,network,zoom,sensitivity,motionRate,holdSlider,themeToggle})if(c!=null)c.Invalidate(true);
+    }
+    void ApplyLabelColors(Control root) {
+        foreach(Control c in root.Controls) {
+            if(c is BadgeLabel)continue;
+            if(c is Label)c.ForeColor=(c.Tag as string)=="strong"?Ink:Slate;
+            if(c.HasChildren)ApplyLabelColors(c);
+        }
+    }
     void ApplyTier(bool fromUser) {
         currentTier=AppSettings.NormalizeTier(currentTier);
         if(tierBasic!=null) {
@@ -204,7 +246,7 @@ public sealed partial class AppForm {
         SetTab(restore,exp);SetTab(debugLog,exp);SetTab(expertExpand,exp);
         SetTab(detail,opt||(exp&&expertExpanded));
         SetTab(holdSlider,opt);SetTab(hold,opt);
-        SetTab(autoStart,opt);SetTab(autoUpdate,opt);
+        SetTab(autoStart,opt);SetTab(autoUpdate,opt);SetTab(themeToggle,opt);
         SetTab(checkUpdate,opt&&checkUpdate.Visible&&checkUpdate.Enabled);
         SetTab(updateAction,opt&&updateAction.Visible&&updateAction.Enabled);
         SetTab(cancelUpdate,opt&&cancelUpdate.Visible&&cancelUpdate.Enabled);
@@ -328,6 +370,8 @@ public sealed partial class AppForm {
         optInfo=Caption("optInfo","Analisis maks. 8 Hz · frame tetap",10,false);
         autoStart=ButtonFor("autoStart","Mulai otomatis",null,false,"");
         autoUpdate=ButtonFor("autoUpdate","Pembaruan otomatis",null,false,"");
+        themeToggle=ButtonFor("themeToggle","Mode gelap",null,false,"");
+        themeToggle.ToggleStyle=true;themeToggle.AccessibleName="Mode gelap";
         checkUpdate=ButtonFor("checkUpdate","Cek pembaruan",()=>StartUpdateCheck(true),false,"reset");
         updateAction=ButtonFor("updateAction","Unduh pembaruan",()=>OnUpdateAction(),true,"");
         cancelUpdate=ButtonFor("cancelUpdate","Batal",()=>CancelUpdateDownload(),false,"");
@@ -338,9 +382,10 @@ public sealed partial class AppForm {
         tips.SetToolTip(holdSlider,"Geser atau ketik durasi menunggu target, dari 0,75 sampai 10 detik.");
         tips.SetToolTip(autoStart,"Jalankan AB Track saat login Windows untuk pengguna ini. Tidak menyambung ke OBS otomatis.");
         tips.SetToolTip(autoUpdate,"Periksa rilis stabil resmi di GitHub. Pemasangan selalu meminta konfirmasi.");
+        tips.SetToolTip(themeToggle,"Ganti tampilan terang atau gelap. Pilihan disimpan untuk pengguna ini.");
         tips.SetToolTip(checkUpdate,"Cek rilis stabil resmi di GitHub sekarang, tanpa mengubah framing atau menutup aplikasi.");
         options.Name="options";options.BackColor=Card;
-        options.Controls.AddRange(new Control[]{optTitle,optSub,holdLabel,holdSlider,hold,detailLabel,detail,
+        options.Controls.AddRange(new Control[]{optTitle,optSub,themeToggle,holdLabel,holdSlider,hold,detailLabel,detail,
             autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,updateStatus,about,optInfo});
         // Network drawer
         netTitle=Caption("netTitle","Koneksi OBS",16,true);
@@ -366,7 +411,7 @@ public sealed partial class AppForm {
             pane,dockPanel,tierPanel,options,network,tracking,sceneRow});
         dockPanel.Paint+=PaintCard;tierPanel.Paint+=PaintCard;options.Paint+=PaintCard;network.Paint+=PaintCard;
         options.Visible=network.Visible=false;
-        foreach(var t in new[]{keepSize,autoStart,autoUpdate}){t.Click+=(s,e)=>OnToggleChanged((StudioButton)s);}
+        foreach(var t in new[]{keepSize,autoStart,autoUpdate,themeToggle}){t.Click+=(s,e)=>OnToggleChanged((StudioButton)s);}
         expertExpand.Click+=(s,e)=>ToggleExpertExpand();
         holdSlider.ValueChanged+=(o,e)=>hold.Value=holdSlider.Value/100m;
         hold.ValueChanged+=(o,e)=>{tr.HoldSeconds=(double)hold.Value;holdSlider.Value=(int)(hold.Value*100);};
@@ -375,6 +420,7 @@ public sealed partial class AppForm {
         InstallChrome();
         ArrangeStudio();
         ConfigurePresence();
+        ApplyTheme();
         Disposed+=(s,e)=>{tips.Dispose();presenceTimer.Dispose();};
     }
 
@@ -400,18 +446,42 @@ public sealed partial class AppForm {
     void StyleCombo(ComboBox combo) {
         combo.FlatStyle=FlatStyle.Flat;
         combo.DrawMode=DrawMode.OwnerDrawFixed;
-        combo.BackColor=Color.White;combo.ForeColor=Ink;
+        combo.BackColor=Theme.Field;combo.ForeColor=Ink;
         combo.DrawItem+=(o,e)=>{
             if(e.Index<0)return;
             bool hot=(e.State&DrawItemState.Selected)!=0 && (e.State&DrawItemState.ComboBoxEdit)==0;
-            using(var b=new SolidBrush(hot?Color.FromArgb(244,241,255):Color.White))e.Graphics.FillRectangle(b,e.Bounds);
+            using(var b=new SolidBrush(hot?Theme.PurpleSoft:Theme.Field))e.Graphics.FillRectangle(b,e.Bounds);
             TextRenderer.DrawText(e.Graphics,combo.Items[e.Index].ToString(),combo.Font,e.Bounds,Ink,
                 TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
         };
     }
+    void ShowNotice(string title,string text) {
+        using(var dlg=new Form {
+            Text=title,StartPosition=FormStartPosition.CenterParent,Size=new Size(520,320),MinimumSize=new Size(460,280),
+            BackColor=Paper,ForeColor=Ink,Font=Font,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,Icon=Icon
+        }) {
+            var body=Caption("noticeBody",text??"",10f,false);
+            body.TextAlign=ContentAlignment.TopLeft;body.SetBounds(22,20,476,206);
+            var ok=ButtonFor("noticeOk","Tutup",null,true,"");ok.Size=new Size(104,38);ok.DialogResult=DialogResult.OK;
+            var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=60,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(18,10,18,10),BackColor=Theme.Paper};
+            buttons.Controls.Add(ok);
+            dlg.Controls.Add(body);dlg.Controls.Add(buttons);dlg.AcceptButton=ok;dlg.CancelButton=ok;
+            dlg.ShowDialog(this);
+        }
+    }
     void About() {
-        MessageBox.Show(this,"AB Track "+AppInfo.Version+"\r\nCamera Tracking untuk OBS\r\nDibuat oleh Joel Hukubun\r\n\r\nMode Dasar, Lanjutan, dan Ahli mengubah tampilan kontrol, bukan target atau OBS.\r\nSpasi atau Esc menahan bingkai saat fokus di luar tombol.\r\nGunakan Transform awal sebelum Putus untuk memulihkan posisi kamera.",
-            "Tentang AB Track",MessageBoxButtons.OK,MessageBoxIcon.Information);
+        using(var dlg=new Form {
+            Text="Tentang AB Track",StartPosition=FormStartPosition.CenterParent,Size=new Size(500,340),MinimumSize=new Size(460,320),
+            BackColor=Paper,ForeColor=Ink,Font=Font,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,Icon=Icon
+        }) {
+            var body=Caption("aboutBody","AB Track "+AppInfo.Version+"\r\nCamera Tracking untuk OBS\r\nDibuat oleh Joel Hukubun\r\n\r\nMode Dasar, Lanjutan, dan Ahli mengubah tampilan kontrol, bukan target atau OBS.\r\nMode gelap hanya mengubah tema tampilan dan disimpan untuk pengguna ini.\r\nSpasi atau Esc menahan bingkai saat fokus di luar tombol.\r\nGunakan Transform awal sebelum Putus untuk memulihkan posisi kamera.",10f,false);
+            body.TextAlign=ContentAlignment.TopLeft;body.SetBounds(22,20,456,230);
+            var ok=ButtonFor("aboutOk","Tutup",null,true,"");ok.Size=new Size(104,38);ok.DialogResult=DialogResult.OK;
+            var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=60,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(18,10,18,10),BackColor=Theme.Paper};
+            buttons.Controls.Add(ok);
+            dlg.Controls.Add(body);dlg.Controls.Add(buttons);dlg.AcceptButton=ok;dlg.CancelButton=ok;
+            dlg.ShowDialog(this);
+        }
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool ReleaseCapture();
@@ -469,9 +539,9 @@ public sealed partial class AppForm {
         var list=(ListBox)sender;
         if(e.Index<0 || e.Index>=list.Items.Count)return;
         bool active=(e.State&DrawItemState.Selected)!=0;
-        using(var bg=new SolidBrush(active?Purple:Color.White))e.Graphics.FillRectangle(bg,e.Bounds);
+        using(var bg=new SolidBrush(active?Theme.Purple:Theme.Field))e.Graphics.FillRectangle(bg,e.Bounds);
         var bounds=Rectangle.Inflate(e.Bounds,-10,0);
-        TextRenderer.DrawText(e.Graphics,list.Items[e.Index].ToString(),list.Font,bounds,active?Color.White:Ink,
+        TextRenderer.DrawText(e.Graphics,list.Items[e.Index].ToString(),list.Font,bounds,active?Color.White:Theme.Ink,
             TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
         e.DrawFocusRectangle();
     }
@@ -522,7 +592,7 @@ public sealed partial class AppForm {
         }
         if(demoMode) {
             pane.StatusText=currentTier=="basic"?(state=="PAUSED"?"Siap memilih target":label):"";
-            pane.StatusDotColor=state=="PAUSED"?Color.FromArgb(160,154,190):color;
+            pane.StatusDotColor=state=="PAUSED"?Theme.Muted:color;
         } else {
             pane.StatusText=currentTier=="basic"?label:"";
             pane.StatusDotColor=color;
@@ -804,10 +874,13 @@ public sealed partial class AppForm {
         drawerRules.Clear();drawerFields.Clear();
         if(panel==options) {
             optIconRect=new Rectangle(W-pad-30,12,30,30);
+            int themeW=Math.Min(132,Math.Max(124,innerW/3));
+            themeToggle.SetBounds(optIconRect.Left-8-themeW,12,themeW,30);
+            int titleW=Math.Max(40,themeToggle.Left-pad-8);
             SetFont(optTitle,narrow?15f:16f,2);SetFont(optSub,11f,0);
-            optTitle.SetBounds(pad,12,innerW-36,22);
+            optTitle.SetBounds(pad,12,titleW,22);
             optSub.Visible=!narrow;
-            if(!narrow)optSub.SetBounds(pad,34,innerW-36,16);
+            if(!narrow)optSub.SetBounds(pad,34,titleW,16);
             int y=narrow?40:56;
             drawerRules.Add(new Rectangle(pad,y,innerW,1));
             y+=compact?8:12;
@@ -828,7 +901,7 @@ public sealed partial class AppForm {
             SetFont(detail,12,0);
             y+=60;
             int toggleH=compact?30:36;
-            SetFont(autoStart,compact?11.5f:12.5f,1);SetFont(autoUpdate,compact?11.5f:12.5f,1);
+            SetFont(autoStart,compact?11.5f:12.5f,1);SetFont(autoUpdate,compact?11.5f:12.5f,1);SetFont(themeToggle,compact?11f:12f,1);
             autoStart.SetBounds(pad,y,innerW,toggleH);y+=toggleH+(compact?2:4);
             autoUpdate.SetBounds(pad,y,innerW,toggleH);y+=toggleH+(compact?4:8);
             int btnH=compact?32:38;
@@ -1077,11 +1150,11 @@ public sealed partial class AppForm {
         int w=shell.Width,h=shell.Height;
         g.SmoothingMode=SmoothingMode.AntiAlias;
         g.Clear(Paper);
-        Halo(g,w*0.82f,-h*0.08f,w*0.55f,h*0.42f,Color.FromArgb(120,236,230,255));
-        Halo(g,-w*0.04f,h*1.02f,w*0.50f,h*0.42f,Color.FromArgb(80,233,246,241));
-        using(var hb=new SolidBrush(Color.White))g.FillRectangle(hb,headerRect);
-        using(var line=new Pen(Color.FromArgb(232,230,240)))g.DrawLine(line,0,55,w,55);
-        Tint(g,logoRect,10,Color.FromArgb(124,92,242),Color.FromArgb(84,50,202),Color.FromArgb(108,75,232));
+        Halo(g,w*0.82f,-h*0.08f,w*0.55f,h*0.42f,Theme.Halo1);
+        Halo(g,-w*0.04f,h*1.02f,w*0.50f,h*0.42f,Theme.Halo2);
+        using(var hb=new SolidBrush(Theme.Header))g.FillRectangle(hb,headerRect);
+        using(var line=new Pen(Theme.Line))g.DrawLine(line,0,55,w,55);
+        Tint(g,logoRect,10,Color.FromArgb(124,92,242),Color.FromArgb(84,50,202),Theme.Purple);
         using(var p=new Pen(Color.White,Math.Max(1.5f,2f))) {
             p.LineJoin=LineJoin.Round;
             var r=logoRect;
@@ -1093,7 +1166,7 @@ public sealed partial class AppForm {
             g.DrawLines(p,new[]{new PointF(l+c,b),new PointF(l,b),new PointF(l,b-c)});
             using(var b2=new SolidBrush(Color.White))g.FillEllipse(b2,r.Left+r.Width*0.38f,r.Top+r.Height*0.38f,r.Width*0.24f,r.Height*0.24f);
         }
-        if(segContainerRect.Width>0)Tint(g,segContainerRect,12,Color.FromArgb(238,236,246),Color.FromArgb(238,236,246),Color.FromArgb(226,223,238));
+        if(segContainerRect.Width>0)Tint(g,segContainerRect,12,Theme.SegBack,Theme.SegBack,Theme.SegBorder);
         Shadow(g,previewRect,22);Shadow(g,dockRect,18);Shadow(g,panelRect,20);
         if(options.Visible)Shadow(g,optionsRect,20);
         if(network.Visible)Shadow(g,networkRect,20);
@@ -1104,7 +1177,7 @@ public sealed partial class AppForm {
             int a=4+(6-i);
             var rr=new Rectangle(r.X-i,r.Y-i+3,r.Width+i*2,r.Height+i*2);
             using(var path=StudioButton.Round(rr,radius+i))
-            using(var b=new SolidBrush(Color.FromArgb(a,32,24,78)))g.FillPath(b,path);
+            using(var b=new SolidBrush(Theme.Dark?Color.FromArgb(Math.Min(255,a+8),0,0,0):Color.FromArgb(a,32,24,78)))g.FillPath(b,path);
         }
     }
     static Rectangle Blit(Graphics g,Bitmap image) {
@@ -1135,37 +1208,37 @@ public sealed partial class AppForm {
         g.SmoothingMode=SmoothingMode.AntiAlias;
         Rectangle full=new Rectangle(0,0,panel.Width-1,panel.Height-1);
         using(var path=RoundRect(full,panel==dockPanel?18:20))
-        using(var fill=new SolidBrush(Color.White))
-        using(var pen=new Pen(Color.FromArgb(229,227,239))) {
+        using(var fill=new SolidBrush(Theme.Card))
+        using(var pen=new Pen(Theme.CardBorder)) {
             g.FillPath(fill,path);g.DrawPath(pen,path);
         }
         if(panel==dockPanel) {
             if(dockDividerRect.Width>0) {
-                using(var p=new Pen(Color.FromArgb(231,229,240)))g.DrawLine(p,dockDividerRect.Left,dockDividerRect.Top,dockDividerRect.Left,dockDividerRect.Bottom);
+                using(var p=new Pen(Theme.Line))g.DrawLine(p,dockDividerRect.Left,dockDividerRect.Top,dockDividerRect.Left,dockDividerRect.Bottom);
             }
         } else if(panel==tierPanel) {
             foreach(var r in tierRules) {
-                using(var p=new Pen(Color.FromArgb(236,234,243)))g.DrawLine(p,r.Left,r.Top,r.Right,r.Top);
+                using(var p=new Pen(Theme.RowLine))g.DrawLine(p,r.Left,r.Top,r.Right,r.Top);
             }
             if(tierIconRect.Width>0) {
                 Tint(g,tierIconRect,9,PurpleSoft,PurpleSoft,Color.Transparent);
                 Symbol(g,"sliders",tierIconRect.Left+7,tierIconRect.Top+7,16,PurpleDeep);
             }
-            if(segTrackRect.Width>0)Tint(g,segTrackRect,10,Color.FromArgb(240,238,246),Color.FromArgb(240,238,246),Color.FromArgb(229,226,239));
+            if(segTrackRect.Width>0)Tint(g,segTrackRect,10,Theme.SegBack,Theme.SegBack,Theme.SegBorder);
             if(sceneIconRect.Width>0) {
-                Tint(g,sceneIconRect,9,Color.FromArgb(244,241,255),Color.FromArgb(244,241,255),Color.Transparent);
+                Tint(g,sceneIconRect,9,PurpleSoft,PurpleSoft,Color.Transparent);
                 Symbol(g,"layers",sceneIconRect.Left+7,sceneIconRect.Top+7,16,PurpleDeep);
             }
-            if(logRect.Width>0)Tint(g,logRect,10,Color.FromArgb(246,245,250),Color.FromArgb(246,245,250),Color.FromArgb(231,228,240));
+            if(logRect.Width>0)Tint(g,logRect,10,Theme.Field,Theme.Field,Theme.FieldBorder);
             if(currentTier=="advanced") {
                 DrawTicks(g,sensitivity.Bounds,3);
                 DrawTicks(g,motionRate.Bounds,3);
             }
         } else if(panel==options||panel==network) {
             foreach(var r in drawerRules) {
-                using(var p=new Pen(Color.FromArgb(236,234,243)))g.DrawLine(p,r.Left,r.Top,r.Right,r.Top);
+                using(var p=new Pen(Theme.RowLine))g.DrawLine(p,r.Left,r.Top,r.Right,r.Top);
             }
-            foreach(var f in drawerFields)Tint(g,f,9,Color.White,Color.White,Color.FromArgb(221,217,234));
+            foreach(var f in drawerFields)Tint(g,f,9,Theme.Field,Theme.Field,Theme.FieldBorder);
             Rectangle ic=panel==options?optIconRect:netIconRect;
             if(ic.Width>0) {
                 Tint(g,ic,9,PurpleSoft,PurpleSoft,Color.Transparent);
@@ -1177,7 +1250,7 @@ public sealed partial class AppForm {
         int y=slider.Bottom+2;
         for(int i=0;i<count;i++) {
             float x=slider.Left+4+(slider.Width-8)*i/(count-1);
-            using(var b=new SolidBrush(Color.FromArgb(211,207,226)))g.FillEllipse(b,x-2,y,4,4);
+            using(var b=new SolidBrush(Theme.Muted))g.FillEllipse(b,x-2,y,4,4);
         }
     }
 }
@@ -1207,7 +1280,10 @@ internal sealed class StudioButton : Button {
     internal string Glyph;
     internal int GlyphPx=16;
     internal string PillTitle="",PillShort="",PillSub="",PillTone="gray";
-    static readonly Color Ink=Color.FromArgb(28,26,43),PurpleSoft=Color.FromArgb(240,236,255),PurpleDeep=Color.FromArgb(90,57,214),Danger=Color.FromArgb(186,38,56);
+    static Color Ink{get{return Theme.Ink;}}
+    static Color PurpleSoft{get{return Theme.PurpleSoft;}}
+    static Color PurpleDeep{get{return Theme.PurpleDeep;}}
+    static Color Danger{get{return Theme.Danger;}}
     static void Tint(Graphics g,Rectangle rect,int radius,Color top,Color end,Color border){if(rect.Width<=0||rect.Height<=0)return;using(var path=Round(rect,radius))using(var b=new LinearGradientBrush(rect,top,end,90f))using(var p=new Pen(border)){g.FillPath(b,path);g.DrawPath(p,path);}}
     bool hot,down;
     public StudioButton() {
@@ -1304,15 +1380,15 @@ internal sealed class StudioButton : Button {
     }
     void PaintTier(Graphics g) {
         bool on=Selected;
-        Color ink=Enabled?(on?Color.White:Color.FromArgb(94,90,115)):Color.FromArgb(150,146,166);
+        Color ink=Enabled?(on?Color.White:Theme.Slate):Theme.DisabledText;
         var r=new Rectangle(0,0,Width-1,Height-1);
         if(on) {
             using(var path=Round(r,8))
             using(var fill=new LinearGradientBrush(r,Color.FromArgb(123,91,241),Color.FromArgb(97,65,220),90f))
-            using(var pen=new Pen(Color.FromArgb(108,75,232))){g.FillPath(fill,path);g.DrawPath(pen,path);}
+            using(var pen=new Pen(Theme.Purple)){g.FillPath(fill,path);g.DrawPath(pen,path);}
         } else if(hot&&Enabled) {
             using(var path=Round(r,8))
-            using(var b=new SolidBrush(Color.FromArgb(230,224,250)))g.FillPath(b,path);
+            using(var b=new SolidBrush(PurpleSoft))g.FillPath(b,path);
         }
         int glyph=GlyphPx;
         int tw=TextRenderer.MeasureText(Text,Font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width;
@@ -1326,10 +1402,10 @@ internal sealed class StudioButton : Button {
     }
     void PaintPill(Graphics g) {
         Color back,border,fore,dot;
-        if(PillTone=="green"){back=Color.FromArgb(246,251,249);border=Color.FromArgb(214,237,226);fore=Color.FromArgb(23,110,81);dot=Color.FromArgb(31,167,116);}
-        else if(PillTone=="purple"){back=Color.FromArgb(243,238,255);border=Color.FromArgb(223,213,255);fore=Color.FromArgb(90,57,214);dot=Color.FromArgb(108,75,232);}
-        else {back=Color.FromArgb(244,244,249);border=Color.FromArgb(226,224,235);fore=Color.FromArgb(94,90,115);dot=Color.FromArgb(138,134,156);}
-        if(hot||Active)back=Color.FromArgb(Math.Max(0,back.R-4),Math.Max(0,back.G-4),Math.Max(0,back.B-4));
+        if(PillTone=="green"){back=Theme.PillGreenBack;border=Theme.PillGreenBorder;fore=Theme.PillGreenFore;dot=Theme.Dark?Color.FromArgb(84,224,170):Color.FromArgb(31,167,116);}
+        else if(PillTone=="purple"){back=Theme.PillPurpleBack;border=Theme.PillPurpleBorder;fore=Theme.PillPurpleFore;dot=Theme.Purple;}
+        else {back=Theme.PillGrayBack;border=Theme.PillGrayBorder;fore=Theme.PillGrayFore;dot=Theme.Muted;}
+        if(hot||Active)back=Theme.Dark?Color.FromArgb(Math.Min(255,back.R+10),Math.Min(255,back.G+10),Math.Min(255,back.B+10)):Color.FromArgb(Math.Max(0,back.R-4),Math.Max(0,back.G-4),Math.Max(0,back.B-4));
         var r=new Rectangle(0,0,Width-1,Height-1);
         using(var path=Round(r,10))
         using(var b=new SolidBrush(back))
@@ -1345,7 +1421,7 @@ internal sealed class StudioButton : Button {
             int sw=Width-x-10;
             if(sw>10) {
                 using(var sub=new Font(Font.FontFamily,Font.Size,FontStyle.Regular,GraphicsUnit.Pixel))
-                    TextRenderer.DrawText(g,PillSub,sub,new Rectangle(x,0,sw,Height),Color.FromArgb(85,115,105),TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
+                    TextRenderer.DrawText(g,PillSub,sub,new Rectangle(x,0,sw,Height),Theme.PillSubFore,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
             }
         } else {
             string t=String.IsNullOrEmpty(PillShort)?PillTitle:PillShort;
@@ -1358,13 +1434,13 @@ internal sealed class StudioButton : Button {
         var r=new Rectangle(0,0,Width-1,Height-1);
         if(on) {
             using(var path=Round(r,7))
-            using(var fill=new SolidBrush(Color.White))
-            using(var p=new Pen(Color.FromArgb(227,224,238))){g.FillPath(fill,path);g.DrawPath(p,path);}
+            using(var fill=new SolidBrush(Theme.Field))
+            using(var p=new Pen(Theme.FieldBorder)){g.FillPath(fill,path);g.DrawPath(p,path);}
         } else if(hot&&Enabled) {
             using(var path=Round(r,7))
-            using(var b=new SolidBrush(Color.FromArgb(232,229,243)))g.FillPath(b,path);
+            using(var b=new SolidBrush(Theme.Hover))g.FillPath(b,path);
         }
-        Color ink=Enabled?(on?Ink:Color.FromArgb(98,94,119)):Color.FromArgb(155,151,170);
+        Color ink=Enabled?(on?Ink:Theme.Slate):Theme.DisabledText2;
         TextRenderer.DrawText(g,Text,Font,r,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
         if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(2,2,Width-4,Height-4),ink,Color.Transparent);
     }
@@ -1372,24 +1448,24 @@ internal sealed class StudioButton : Button {
         bool on=Checked;
         if(hot&&Enabled) {
             using(var path=Round(new Rectangle(0,0,Width-1,Height-1),8))
-            using(var b=new SolidBrush(Color.FromArgb(247,246,252)))g.FillPath(b,path);
+            using(var b=new SolidBrush(Theme.Hover))g.FillPath(b,path);
         }
         int sw=36,sh=21,sx=2,sy=(Height-sh)/2;
         using(var track=Round(new Rectangle(sx,sy,sw,sh),sh/2))
-        using(var tb=new SolidBrush(on?Color.FromArgb(108,75,232):Color.FromArgb(207,204,224)))g.FillPath(tb,track);
+        using(var tb=new SolidBrush(on?Theme.Purple:(Theme.Dark?Color.FromArgb(82,76,110):Color.FromArgb(207,204,224))))g.FillPath(tb,track);
         int knob=sh-5,kx=on?sx+sw-knob-2:sx+2;
-        using(var kb=new SolidBrush(Color.White))g.FillEllipse(kb,kx,sy+2,knob,knob);
-        Color ink=Enabled?Color.FromArgb(43,40,64):Color.FromArgb(142,138,160);
+        using(var kb=new SolidBrush(Theme.SliderKnob))g.FillEllipse(kb,kx,sy+2,knob,knob);
+        Color ink=Enabled?Theme.Ink:Theme.DisabledText;
         var tr=new Rectangle(sx+sw+8,0,Math.Max(10,Width-(sx+sw+8)),Height);
         TextRenderer.DrawText(g,Text,Font,tr,ink,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.WordBreak|TextFormatFlags.Left);
-        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(0,0,Width-1,Height-1),Color.FromArgb(108,75,232),Color.Transparent);
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(0,0,Width-1,Height-1),Theme.Purple,Color.Transparent);
     }
     void PaintDisclosure(Graphics g) {
         if(hot&&Enabled) {
             using(var path=Round(new Rectangle(0,0,Width-1,Height-1),8))
-            using(var b=new SolidBrush(Color.FromArgb(247,246,252)))g.FillPath(b,path);
+            using(var b=new SolidBrush(Theme.Hover))g.FillPath(b,path);
         }
-        Color ink=Enabled?Color.FromArgb(94,90,115):Color.FromArgb(150,146,166);
+        Color ink=Enabled?Theme.Slate:Theme.DisabledText;
         TextRenderer.DrawText(g,Text,Font,new Rectangle(2,0,Math.Max(10,Width-28),Height),ink,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
         using(var p=new Pen(ink,1.6f)) {
             p.StartCap=p.EndCap=LineCap.Round;
@@ -1407,12 +1483,12 @@ internal sealed class StudioButton : Button {
         if(SegmentStyle){PaintSegment(g);return;}
         if(DisclosureStyle){PaintDisclosure(g);return;}
         bool bare=IconOnly||String.IsNullOrEmpty(Text);
-        Color ink=Enabled?Ink:Color.FromArgb(162,158,178);
+        Color ink=Enabled?Theme.Ink:Theme.DisabledText;
         if(Primary)ink=Enabled?Color.White:Color.FromArgb(240,236,255);
         var full=new Rectangle(0,0,Width-1,Height-1);
         if(bare) {
             if(Enabled&&(hot||down||Selected||Active)) {
-                Color bg=down?Color.FromArgb(230,226,244):Selected||Active?PurpleSoft:Color.FromArgb(244,242,250);
+                Color bg=down?Theme.ButtonDown:Selected||Active?PurpleSoft:Theme.Hover;
                 using(var path=Round(full,8))
                 using(var b=new SolidBrush(bg))g.FillPath(b,path);
             }
@@ -1428,10 +1504,10 @@ internal sealed class StudioButton : Button {
             else if(down)Tint(g,full,11,Color.FromArgb(84,55,203),Color.FromArgb(72,45,185),Color.FromArgb(84,55,203));
             else Tint(g,full,11,Color.FromArgb(124,92,242),Color.FromArgb(92,58,216),Color.FromArgb(100,68,224));
         } else {
-            Color top=Enabled?Color.White:Color.FromArgb(248,247,252),end=Enabled?Color.White:Color.FromArgb(248,247,252);
-            Color border=Color.FromArgb(221,219,233);
-            if(Enabled&&down){top=Color.FromArgb(239,237,248);end=top;}
-            else if(Enabled&&hot){top=Color.FromArgb(249,248,253);end=top;border=Color.FromArgb(205,198,236);}
+            Color top=Enabled?Theme.ButtonFace:(Theme.Dark?Color.FromArgb(30,28,44):Color.FromArgb(248,247,252)),end=top;
+            Color border=Theme.ButtonBorder;
+            if(Enabled&&down){top=Theme.ButtonDown;end=top;}
+            else if(Enabled&&hot){top=Theme.ButtonHover;end=top;border=Theme.Dark?Color.FromArgb(100,82,150):Color.FromArgb(205,198,236);}
             Tint(g,full,11,top,end,border);
         }
         int glyph=GlyphPx;
@@ -1486,16 +1562,16 @@ internal sealed class ZoomBar : TrackBar {
         int rad=8,y=Height/2,left=9,right=Width-9;
         int span=Math.Max(1,right-left);
         int x=left+(int)Math.Round(span*(Value-Minimum)/(double)Math.Max(1,Maximum-Minimum));
-        using(var bar=new Pen(Color.FromArgb(231,228,241),5f))
-        using(var purple=new Pen(Color.FromArgb(112,79,236),5f)) {
+        using(var bar=new Pen(Theme.SliderTrack,5f))
+        using(var purple=new Pen(Theme.SliderFill,5f)) {
             bar.StartCap=bar.EndCap=purple.StartCap=purple.EndCap=LineCap.Round;
             g.DrawLine(bar,left,y,right,y);
             if(x>left)g.DrawLine(purple,left,y,x,y);
         }
-        using(var shadow=new SolidBrush(Color.FromArgb(32,50,35,120)))g.FillEllipse(shadow,x-rad,y-rad+1,rad*2,rad*2);
-        using(var fill=new SolidBrush(Color.White))g.FillEllipse(fill,x-rad,y-rad,rad*2,rad*2);
-        using(var ring=new Pen(Color.FromArgb(106,72,228),2f))g.DrawEllipse(ring,x-rad,y-rad,rad*2,rad*2);
-        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,ClientRectangle,Color.FromArgb(106,72,228),BackColor);
+        using(var shadow=new SolidBrush(Theme.Dark?Color.FromArgb(90,0,0,0):Color.FromArgb(32,50,35,120)))g.FillEllipse(shadow,x-rad,y-rad+1,rad*2,rad*2);
+        using(var fill=new SolidBrush(Theme.SliderKnob))g.FillEllipse(fill,x-rad,y-rad,rad*2,rad*2);
+        using(var ring=new Pen(Theme.Purple,2f))g.DrawEllipse(ring,x-rad,y-rad,rad*2,rad*2);
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,ClientRectangle,Theme.Purple,BackColor);
     }
 }
 }
