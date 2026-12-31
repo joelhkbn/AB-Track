@@ -1,4 +1,4 @@
-# AB Track 0.8.5
+# AB Track 0.8.6
 
 Istilah tampilan dan panduan operator di bawah ini berlaku untuk jendela utama dan dialog Pilih sumber kamera.
 

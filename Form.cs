@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly:System.Reflection.AssemblyProduct("AB Track")]
 [assembly:System.Reflection.AssemblyDescription("Dibuat oleh Joel Hukubun")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) Joel Hukubun")]
-[assembly:System.Reflection.AssemblyVersion("0.8.5.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.8.5.0")]
+[assembly:System.Reflection.AssemblyVersion("0.8.6.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.8.6.0")]
 namespace CunTrack {
 public sealed class Preview:Panel {
  public Bitmap Pic;public Rectangle Selection{get;set;} public Rectangle Tracking;public Window View=Window.Wide;public bool Drag,Overlay=true,HasWindow=false,SelectionEnabled=true;public bool Degraded=false;Point anchor;public event Action Began,Selected;

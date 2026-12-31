@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 namespace CunTrack {
 public static class AppInfo {
-    public const string Version="0.8.5";
+    public const string Version="0.8.6";
     public const string Product="AB Track";
     public const string Repository="joelhkbn/AB-Track";
     public const string ReleasesApi="https://api.github.com/repos/joelhkbn/AB-Track/releases?per_page=30";

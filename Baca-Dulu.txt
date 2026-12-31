@@ -1,4 +1,5 @@
-=== AB Track 0.8.5
+=== AB Track 0.8.6
+PERINGATAN RILIS EKSPERIMEN: ini hotfix manual pratinjau, bukan rilis stabil dan tidak untuk pembaruan otomatis. Full QA dilewati atas arahan Joel. Pakai setelah ibadah, uji di gladi, dan jangan berpindah scene atau mengubah transform OBS saat tracking aktif. Cadangkan setelan dan siapkan Wide Manual. Rilis stabil terakhir tetap v0.8.5.
 Pilih WL saat belum berhimpitan. Tarik kotak rapat mencakup kepala dan dada, lalu Kunci pilihan.
 Saat HOLD atau LOST, aplikasi mencari pola awal di seluruh gambar. Butuh dua gambar berurutan yang cocok. Orang yang sama dikunci ulang otomatis walau muncul dari sisi lain. Kalau muncul pesan dua target mirip, pilih ulang manual.
 Bingkai turun sekitar 5% tinggi tayangan jika masih ada ruang. Zoom 1,3x memberi ruang tambahan.
@@ -7,7 +8,7 @@ Detail tracking 320 memakai Preview hingga 960 px, 480 hingga 1280 px. Coba 320 
 Uji di gladi. Hasil pelacakan bergantung pada cahaya, jarak, dan kemiripan pakaian.
 Dibuat oleh Joel Hukubun
 
-TRACKING KAMERA 0.8.5
+TRACKING KAMERA 0.8.6
 - Header tetap berisi logo dan nama AB Track / Studio Kamera, selector mode Dasar / Lanjutan / Ahli, pil status koneksi (Demo offline atau OBS Terhubung), tombol roda gigi (Setelan), serta tombol minimize, maximize, dan tutup.
 - Mode hanya mengubah tampilan kontrol. Berpindah mode tidak mengubah target, framing, zoom, setelan, atau koneksi OBS.
 - Dasar: preview 16:9 besar dengan pil status di kiri atas. Dock berisi Kunci pilihan, Tahan, Lebar, Zoom, dan toggle Pertahankan ukuran subjek.
@@ -39,7 +40,7 @@ Saat tidak live, klik Tahan di versi lama, lalu tutup aplikasi lamanya.
 Biarkan scene dan sumber kamera yang sudah berfungsi seperti semula.
 Khususnya, JANGAN ganti nama "CunTrack - Frame": ini nama scene di OBS,
 bukan nama program. Tidak perlu menambah kamera atau menyusun ulang PiP.
-Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.5.exe atau Mulai-AB-Track.cmd.
+Ekstrak ZIP ke satu folder. Buka AB-Track-0.8.6.exe atau Mulai-AB-Track.cmd.
 Mulanya Demo offline di layar utama. Jangan buka dua versi untuk mengontrol kamera bersamaan.
 
 APA YANG DIBUAT LEBIH MULUS?

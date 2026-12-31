@@ -1,12 +1,12 @@
 @echo off
 setlocal
 cd /d "%~dp0" || exit /b 1
-if not exist "AB-Track-0.8.5.exe" (
-  echo AB-Track-0.8.5.exe tidak ada. Ekstrak seluruh ZIP terlebih dahulu.
+if not exist "AB-Track-0.8.6.exe" (
+  echo AB-Track-0.8.6.exe tidak ada. Ekstrak seluruh ZIP terlebih dahulu.
   pause
   exit /b 1
 )
-start "" "%~dp0AB-Track-0.8.5.exe"
+start "" "%~dp0AB-Track-0.8.6.exe"
 exit /b %errorlevel%
 
 
