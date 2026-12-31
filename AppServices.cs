@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 namespace CunTrack {
 public static class AppInfo {
-    public const string Version="0.8.4";
+    public const string Version="0.8.5";
     public const string Product="AB Track";
     public const string Repository="joelhkbn/AB-Track";
     public const string ReleasesApi="https://api.github.com/repos/joelhkbn/AB-Track/releases?per_page=30";
@@ -55,6 +55,16 @@ public sealed class AppSettings {
     public static string OverridePath;
     public bool AutoUpdate;
     public bool KeepSubjectSize=true;
+    public string UiTier="basic";
+    public static string NormalizeTier(string raw){
+        if(String.IsNullOrEmpty(raw))return "basic";
+        switch(raw.Trim().ToLowerInvariant()){
+            case "basic":case "dasar":return "basic";
+            case "advanced":case "lanjutan":return "advanced";
+            case "expert":case "ahli":return "expert";
+            default:return "basic";
+        }
+    }
     public static string DefaultPath {
         get {return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"AB-Track","settings.json");}
     }
@@ -73,6 +83,8 @@ public sealed class AppSettings {
             object v;
             if(map.TryGetValue("autoUpdate",out v)&&v is bool)s.AutoUpdate=(bool)v;
             if(map.TryGetValue("keepSubjectSize",out v)&&v is bool)s.KeepSubjectSize=(bool)v;
+            if(map.TryGetValue("uiTier",out v)&&v!=null)s.UiTier=NormalizeTier(Convert.ToString(v,CultureInfo.InvariantCulture));
+            else if(map.TryGetValue("tier",out v)&&v!=null)s.UiTier=NormalizeTier(Convert.ToString(v,CultureInfo.InvariantCulture));
         } catch {return new AppSettings();}
         return s;
     }
@@ -84,8 +96,10 @@ public sealed class AppSettings {
             string dir=Path.GetDirectoryName(path);
             if(!String.IsNullOrEmpty(dir))Directory.CreateDirectory(dir);
             var map=new Dictionary<string,object>();
+            UiTier=NormalizeTier(UiTier);
             map["autoUpdate"]=AutoUpdate;
             map["keepSubjectSize"]=KeepSubjectSize;
+            map["uiTier"]=UiTier;
             var js=new JavaScriptSerializer();
             string text=js.Serialize(map);
             tmp=path+".tmp-"+Guid.NewGuid().ToString("N");

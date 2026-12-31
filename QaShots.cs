@@ -8,6 +8,9 @@ using CunTrack;
 class QaShots {
     const BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
     static object Field(Form f,string name){return typeof(AppForm).GetField(name,Private).GetValue(f);}
+    static void Tier(Form f,string tier){
+        typeof(AppForm).GetMethod("SelectTier",Private).Invoke(f,new object[]{tier});
+    }
     static void Save(Form f,string path){
         f.Controls[0].PerformLayout();
         using(var shot=new Bitmap(f.Controls[0].Width,f.Controls[0].Height)){
@@ -27,8 +30,15 @@ class QaShots {
         string keyPath="Software\\AB-Track-QA\\shots-"+System.Diagnostics.Process.GetCurrentProcess().Id;
         AutoStart.OverrideKeyPath=keyPath;
         try {
-            using(var main=new AppForm()){
-                main.ExportDemo(Path.Combine(dir,"01-layar-utama-demo.png"));
+            foreach(var item in new[]{
+                new KeyValuePair("basic","01-dasar.png"),
+                new KeyValuePair("advanced","02-lanjutan.png"),
+                new KeyValuePair("expert","03-ahli.png")
+            }) {
+                using(var f=new AppForm()){
+                    Tier(f,item.Key);
+                    f.ExportDemo(Path.Combine(dir,item.Value));
+                }
             }
             using(var f=new AppForm()){
                 f.StartPosition=FormStartPosition.Manual;
@@ -36,11 +46,11 @@ class QaShots {
                 f.ShowInTaskbar=false;f.Opacity=0;
                 f.Show();Application.DoEvents();
                 ((Timer)Field(f,"timer")).Stop();
+                Tier(f,"basic");Application.DoEvents();
                 ((Button)f.Controls.Find("sideSettings",true)[0]).PerformClick();Application.DoEvents();
-                Save(f,Path.Combine(dir,"02-setelan.png"));
-                ((Button)f.Controls.Find("advancedToggle",true)[0]).PerformClick();Application.DoEvents();
-                Save(f,Path.Combine(dir,"03-setelan-lanjutan.png"));
-                ((Button)f.Controls.Find("advancedBack",true)[0]).PerformClick();Application.DoEvents();
+                Save(f,Path.Combine(dir,"04-setelan-dasar.png"));
+                ((Button)f.Controls.Find("sideObs",true)[0]).PerformClick();Application.DoEvents();
+                Save(f,Path.Combine(dir,"05-koneksi-obs.png"));
                 f.Close();
             }
             return 0;
@@ -50,5 +60,9 @@ class QaShots {
             try{Directory.Delete(qaDir,true);}catch{}
             AppSettings.OverridePath=null;AutoStart.OverrideKeyPath=null;
         }
+    }
+    sealed class KeyValuePair {
+        public readonly string Key,Value;
+        public KeyValuePair(string k,string v){Key=k;Value=v;}
     }
 }

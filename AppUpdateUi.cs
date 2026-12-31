@@ -21,6 +21,7 @@ public sealed partial class AppForm {
 
     void InitServices() {
         appSettings=AppSettings.Load();
+        currentTier=AppSettings.NormalizeTier(appSettings.UiTier);
         autoStartManager=new AutoStart();
         updateService=new UpdateService();
         tr.KeepSubjectSize=appSettings.KeepSubjectSize;
@@ -38,6 +39,7 @@ public sealed partial class AppForm {
         tips.SetToolTip(checkUpdate,"Cek rilis stabil resmi di GitHub sekarang, tanpa mengubah framing atau menutup aplikasi.");
         SetUpdateStatus("Terpasang AB Track "+AppInfo.Version+".");
         SyncUpdateControls();
+        ApplyTier(false);
         if(appSettings.AutoUpdate)ScheduleAutoCheck(1200);
     }
     void CleanupUpdates() {
@@ -95,7 +97,6 @@ public sealed partial class AppForm {
     }
     void SyncUpdateControls() {
         if(updateAction==null||checkUpdate==null||cancelUpdate==null||updateStatus==null)return;
-        if(advancedView)return;
         if(updateDownloading){
             updateAction.Visible=true;updateAction.Enabled=false;updateAction.Text="Mengunduh…";
             cancelUpdate.Visible=true;cancelUpdate.Enabled=true;
@@ -109,6 +110,7 @@ public sealed partial class AppForm {
         } else {
             updateAction.Visible=false;cancelUpdate.Visible=false;checkUpdate.Enabled=!updateBusy;
         }
+        SyncTabStops();
         options.Invalidate(true);
     }
     void StartUpdateCheck(bool manual) {

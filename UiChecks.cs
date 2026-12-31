@@ -45,13 +45,17 @@ class UiChecks {
                     Check(preview.Width>=430 && preview.Height>=245,"Preview "+preview.Size);
                     Capture(f,"Home"+s.Width);
                     Toggle(f,"settings");
-                    Check(Find(f,"options").Visible && Find(f,"keepSize").Visible && Find(f,"autoStart").Visible && Find(f,"autoUpdate").Visible && Find(f,"checkUpdate").Visible && !Find(f,"motion").Visible && !Find(f,"sensitivity").Visible && !Find(f,"detail").Visible && ((NumericUpDown)Find(f,"hold")).Value==2.4m,"Setelan");
-                    // Setelan sederhana di atas; lanjutan diuji berikut.
+                    Check(Find(f,"options").Visible && Find(f,"keepSize").Visible && Find(f,"autoStart").Visible && Find(f,"autoUpdate").Visible && Find(f,"checkUpdate").Visible && !Find(f,"motion").Visible && !Find(f,"sensitivity").Visible && !Find(f,"detail").Visible && !Find(f,"autoZoomMax").Visible && ((NumericUpDown)Find(f,"hold")).Value==2.4m,"Setelan");
                     Capture(f,"Options"+s.Width);
-                    Toggle(f,"advancedToggle");
-                    Check(Find(f,"motion").Visible && Find(f,"motion").Text=="30 Hz" && Find(f,"sensitivity").Text=="Seimbang 55+" && Find(f,"detail").Text=="320 standar" && Find(f,"restore").Visible,"Lanjutan");
+                    Toggle(f,"settings");
+                    Toggle(f,"tierAdvanced");
+                    Check(Find(f,"tierPanel").Visible && Find(f,"motion").Visible && Find(f,"motion").Text=="30 Hz" && Find(f,"sensitivity").Text=="Seimbang 55+" && Find(f,"detail").Text=="320 standar" && Find(f,"autoZoomMax").Visible && Find(f,"sceneInfo").Visible && !Find(f,"restore").Visible,"Lanjutan");
                     Capture(f,"Advanced"+s.Width);
-                    Toggle(f,"advancedBack");
+                    Toggle(f,"tierExpert");
+                    Check(Find(f,"tierPanel").Visible && Find(f,"restore").Visible && Find(f,"debugLog").Visible && Find(f,"diagState").Visible && Find(f,"diagConfig").Visible && !Find(f,"motion").Visible,"Ahli");
+                    Capture(f,"Expert"+s.Width);
+                    Toggle(f,"tierBasic");
+                    Check(!Find(f,"tierPanel").Visible,"Dasar kembali tanpa panel tambahan");
                     Toggle(f,"obs");
                     Check(!Find(f,"options").Visible && Find(f,"password").Visible
                         && ((TextBox)Find(f,"password")).UseSystemPasswordChar
@@ -124,9 +128,14 @@ class UiChecks {
         var sub=Find(f,"subtitle");
         Check(TextRenderer.MeasureText(sub.Text,sub.Font).Width<=sub.Width,"Subjudul utuh");
         Check(Find(f,"obs").Text=="Koneksi OBS","Koneksi OBS");
-        Toggle(f,"sideSettings"); Toggle(f,"advancedToggle");
-        Check(Find(f,"detailLabel").Text=="Detail tracking" && Find(f,"detail").Visible,"Detail tracking di Setelan Lanjutan");
-        Toggle(f,"advancedBack"); Toggle(f,"sideSettings");
+        Check(Find(f,"tierBasic").Visible && Find(f,"tierAdvanced").Visible && Find(f,"tierExpert").Visible,"Tiga mode tampilan tersedia");
+        Check(((StudioButton)Find(f,"tierBasic")).Selected && !Find(f,"tierPanel").Visible,"Mode Dasar default");
+        Toggle(f,"tierAdvanced");
+        Check(Find(f,"detailLabel").Text=="Detail tracking" && Find(f,"detail").Visible && Find(f,"autoZoomMax").Visible && Find(f,"sceneInfo").Visible,"Tuning Lanjutan di workspace");
+        Toggle(f,"tierExpert");
+        Check(Find(f,"diagState").Visible && Find(f,"debugLog").Visible && Find(f,"restore").Visible,"Diagnosa Ahli di workspace");
+        Toggle(f,"tierBasic");
+        Check(!Find(f,"tierPanel").Visible && Find(f,"keepSize").Visible && !Find(f,"options").Visible,"Kembali ke Dasar");
         Check(Find(f,"analysis").Text.Contains("8 Hz"),"Batas analisis di baris status");
         if(!Find(f,"network").Visible) Toggle(f,"obs");
         Check(Find(f,"preview").Height>=124 && Find(f,"preview").Width>=430,"Preview pada panel terbuka");
@@ -198,11 +207,16 @@ class UiChecks {
         slider.Value=170;
         Check(controller.Zoom==1.7 && Find(f,"zoomText").Text==1.7.ToString("0.00")+"×","Zoom 1.70");
         slider.Value=150;
-        Toggle(f,"settings");
+        Toggle(f,"tierAdvanced");
         ((ComboBox)Find(f,"motion")).SelectedIndex=1;
-        ((NumericUpDown)Find(f,"hold")).Value=2;
         ((ComboBox)Find(f,"sensitivity")).SelectedIndex=2;
-        Check(controller.HoldSeconds==2 && controller.Sensitivity==2 && f.MotionRate==24,"Setelan mengubah parameter");
+        Check(controller.Sensitivity==2 && f.MotionRate==24,"Tuning Lanjutan mengubah parameter");
+        Toggle(f,"sideSettings");
+        ((NumericUpDown)Find(f,"hold")).Value=2;
+        Check(controller.HoldSeconds==2,"Tahan di Setelan mengubah parameter");
+        Toggle(f,"settings");
+        Toggle(f,"tierBasic");
+        ((Button)Find(f,"obs")).PerformClick();
         Toggle(f,"settings");
         ((Button)Find(f,"obs")).PerformClick();
         Check(!Find(f,"disconnect").Enabled && !Find(f,"restore").Enabled,"Putus dan Transform awal nonaktif saat demo");
@@ -211,7 +225,7 @@ class UiChecks {
     }
     static void BoundsCheck(Form f) {
         var rects = new System.Collections.Generic.List<Rectangle>();
-        foreach(string id in new[]{"preview","lock","pause","wide","zoom","settings","obs","connection","tracking"}) {
+        foreach(string id in new[]{"preview","lock","pause","wide","zoom","zoomText","keepSize","tierBasic","tierAdvanced","tierExpert","settings","obs","connection","tracking"}) {
             Control c=Find(f,id);
             Rectangle r=f.RectangleToClient(c.Parent.RectangleToScreen(c.Bounds));
             if (!c.Visible || r.Width<1 || r.Height<1 || !f.ClientRectangle.Contains(r))

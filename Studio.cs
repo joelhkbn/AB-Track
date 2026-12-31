@@ -21,9 +21,18 @@ public sealed partial class AppForm {
     StudioButton obs, settings;
     Panel drawer;
     string lastNote;
-    bool advancedView;
-    StudioButton keepSize, autoStart, autoUpdate, checkUpdate, updateAction, cancelUpdate, advancedToggle, advancedBack;
+    string currentTier="basic";
+    StudioButton keepSize, autoStart, autoUpdate, checkUpdate, updateAction, cancelUpdate;
     Label updateStatus;
+    readonly Panel tierPanel=new Panel();
+    StudioButton tierBasic, tierAdvanced, tierExpert;
+    ComboBox autoZoomMax=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=112};
+    Label diagLabel, diagConfig, sceneLabel, sceneInfo;
+    TextBox debugLog=new TextBox();
+    Font logFont;
+    readonly System.Collections.Generic.List<string> debugLines=new System.Collections.Generic.List<string>();
+    string lastLoggedState="";
+
 
     static Label Caption(string name, string text, float size, bool strong) {
         return new Label {
@@ -61,48 +70,93 @@ public sealed partial class AppForm {
         try {
             if(drawer!=null)drawer.Visible=false;
             drawer=next;
-            if(drawer==options)SetAdvancedView(false);
             ArrangePreview(false);
             if(drawer!=null)drawer.Visible=true;
+            SyncTabStops();
         } finally {shell.ResumeLayout(false);}
         home.Invalidate();
         sideSettings.Invalidate();
-        // Neither the header nor the fixed actions move when a panel changes.
         shell.Invalidate(Rectangle.FromLTRB(pane.Left,U(198),pane.Right,pane.Bottom),false);
         pane.Invalidate();
     }
 
-    void ShowAdvanced(bool on) {
-        SetAdvancedView(on);
-        ArrangeStudio();
-        options.Invalidate(true);
+    string TierTitle(string tier) {
+        return tier=="advanced"?"Lanjutan":tier=="expert"?"Ahli":"Dasar";
     }
-    void SetAdvancedView(bool on) {
-        advancedView=on;
-        foreach(var c in new Control[]{hold,holdSlider,keepSize,autoStart,autoUpdate,checkUpdate,advancedToggle,updateStatus}) {
-            c.Visible=!on;
-            var lab=options.Controls[c.Name+"Label"];
-            if(lab!=null)lab.Visible=!on;
+    void SelectTier(string tier) {
+        string norm=AppSettings.NormalizeTier(tier);
+        bool changed=norm!=currentTier;
+        currentTier=norm;
+        appSettings.UiTier=norm;
+        string err;
+        appSettings.TrySave(out err);
+        ApplyTier(changed);
+    }
+    void ApplyTier(bool fromUser) {
+        currentTier=AppSettings.NormalizeTier(currentTier);
+        if(tierBasic!=null) {
+            tierBasic.Selected=currentTier=="basic";
+            tierAdvanced.Selected=currentTier=="advanced";
+            tierExpert.Selected=currentTier=="expert";
+            tierBasic.Invalidate();tierAdvanced.Invalidate();tierExpert.Invalidate();
         }
-        foreach(var c in new Control[]{sensitivity,motionRate,detail}) {
-            c.Visible=on;
-            var lab=options.Controls[c.Name+"Label"];
-            if(lab!=null)lab.Visible=on;
+        if(intro!=null)intro.Text=currentTier=="basic"?"Mode Dasar: fokus preview dan kontrol utama.":
+            currentTier=="advanced"?"Mode Lanjutan: tuning praktis dan perilaku kamera.":"Mode Ahli: diagnosa, log, dan pemulihan.";
+        UpdateTierControlAvailability();
+        ArrangeStudio();
+        if(fromUser) {
+            AddDebugLog("Mode tampilan: "+TierTitle(currentTier));
+            if(ActiveControl!=null&&!ActiveControl.Visible) {
+                if(start!=null&&start.Enabled)start.Focus();else if(pane!=null)pane.Focus();
+            }
         }
-        restore.Visible=on;
-        advancedBack.Visible=on;
-        if(on){updateAction.Visible=false;cancelUpdate.Visible=false;}
-        else if(updateStatus!=null) SyncUpdateControls();
-        options.Invalidate(true);
+        RefreshDiagnostics();
+        SyncTabStops();
+    }
+    void UpdateTierControlAvailability() {
+        if(tierPanel==null||sensitivity==null)return;
+        bool panelOn=drawer==null&&currentTier!="basic";
+        bool adv=panelOn&&currentTier=="advanced";
+        bool exp=panelOn&&currentTier=="expert";
+        foreach(var c in new Control[]{sensitivity,motionRate,detail,autoZoomMax}) {
+            c.Visible=adv;
+            var lab=tierPanel.Controls[c.Name+"Label"];
+            if(lab!=null)lab.Visible=adv;
+        }
+        if(sceneLabel!=null)sceneLabel.Visible=adv;
+        if(sceneInfo!=null)sceneInfo.Visible=adv;
+        foreach(var c in new Control[]{diagLabel,diagConfig,debugLog,restore}) if(c!=null)c.Visible=exp;
+        SyncTabStops();
+    }
+    void SetTab(Control c,bool on) {
+        if(c==null)return;
+        if(c is Button||c is TextBox||c is ComboBox||c is TrackBar||c is NumericUpDown)c.TabStop=on;
+    }
+    void SyncTabStops() {
+        if(hold==null||tierBasic==null||options==null||network==null)return;
+        bool opts=options.Visible,net=network.Visible;
+        SetTab(hold,opts);SetTab(holdSlider,opts);SetTab(autoStart,opts);SetTab(autoUpdate,opts);
+        SetTab(checkUpdate,opts&&checkUpdate.Visible&&checkUpdate.Enabled);
+        SetTab(updateAction,opts&&updateAction.Visible&&updateAction.Enabled);
+        SetTab(cancelUpdate,opts&&cancelUpdate.Visible&&cancelUpdate.Enabled);
+        SetTab(port,net);SetTab(pwd,net);SetTab(demo,net);SetTab(disconnect,net);SetTab(connect,net&&connect.Enabled);
+        bool panelOn=drawer==null&&currentTier!="basic";
+        bool adv=panelOn&&currentTier=="advanced";
+        SetTab(sensitivity,adv);SetTab(motionRate,adv);SetTab(detail,adv);SetTab(autoZoomMax,adv);
+        bool exp=panelOn&&currentTier=="expert";
+        SetTab(restore,exp);SetTab(debugLog,exp);
     }
 
     void ArrangePreview(bool resize) {
         int m=U(164),r=shell.Width-U(35),span=r-m;
-        int y=drawer==network?U(551):drawer==options?U(592):U(235);
+        int y=drawer==network?U(551):drawer==options?U(592):U(228);
         int bottom=shell.Height-U(403);
         home.Selected=drawer!=options;
         sideSettings.Selected=drawer==options;
-        intro.Visible=drawer!=null;
+        intro.Visible=true;
+        bool panelOn=drawer==null&&currentTier!="basic";
+        if(tierPanel!=null)tierPanel.Visible=panelOn;
+        UpdateTierControlAvailability();
         if(resize) {
             Place(connection,m+U(18),y+U(10),Math.Max(U(190),91),U(38),19,2);
             Place(tracking,connection.Right+U(43),y+U(5),span-connection.Width-U(324),U(48),20,0);
@@ -113,7 +167,9 @@ public sealed partial class AppForm {
             tracking.Top=y+U(5);
             analysis.Top=match.Top=y+U(6);
         }
-        pane.SetBounds(m,y+U(80),span,bottom-y-U(80));
+        int top=y+U(80);
+        if(panelOn)top=U(296)+U(224)+U(14);
+        pane.SetBounds(m,top,span,bottom-top);
         ClipCorners(pane,U(16));
     }
 
@@ -183,16 +239,31 @@ public sealed partial class AppForm {
         checkUpdate=ButtonFor("checkUpdate","Cek pembaruan",()=>StartUpdateCheck(true),false,"reset");
         updateAction=ButtonFor("updateAction","Unduh pembaruan",()=>OnUpdateAction(),false,"");
         cancelUpdate=ButtonFor("cancelUpdate","Batal",()=>CancelUpdateDownload(),false,"");
-        advancedToggle=ButtonFor("advancedToggle","Lanjutan",()=>ShowAdvanced(true),false,"");
-        advancedBack=ButtonFor("advancedBack","Kembali",()=>ShowAdvanced(false),false,"");
+        tierBasic=ButtonFor("tierBasic","Dasar",()=>SelectTier("basic"),false,"");
+        tierAdvanced=ButtonFor("tierAdvanced","Lanjutan",()=>SelectTier("advanced"),false,"");
+        tierExpert=ButtonFor("tierExpert","Ahli",()=>SelectTier("expert"),false,"");
         foreach(var t in new[]{keepSize,autoStart,autoUpdate}) { t.ToggleStyle=true; t.Click+=(s,e)=>OnToggleChanged((StudioButton)s); }
+        foreach(var t in new[]{tierBasic,tierAdvanced,tierExpert}) t.TierStyle=true;
+        tierBasic.AccessibleName="Mode Dasar";tierAdvanced.AccessibleName="Mode Lanjutan";tierExpert.AccessibleName="Mode Ahli";
+        tips.SetToolTip(tierBasic,"Mode Dasar: preview dan kontrol utama.");
+        tips.SetToolTip(tierAdvanced,"Mode Lanjutan: kepekaan, gerak, detail, batas zoom otomatis.");
+        tips.SetToolTip(tierExpert,"Mode Ahli: diagnosa, log, dan Transform awal.");
         keepSize.AccessibleName="Pertahankan ukuran subjek";
         autoStart.AccessibleName="Mulai otomatis saat login Windows";
         autoUpdate.AccessibleName="Pembaruan otomatis";
         updateStatus=Caption("updateStatus","",8.0f,false);
         updateAction.Visible=false;
         cancelUpdate.Visible=false;
-        advancedBack.Visible=false;
+        tierPanel.Name="tierPanel";tierPanel.BackColor=Card;tierPanel.Visible=false;
+        diagLabel=Caption("diagState","",8.4f,false);
+        diagConfig=Caption("diagConfig","",8.2f,false);diagConfig.AutoEllipsis=false;
+        sceneLabel=Caption("sceneLabel","Perilaku scene",8.6f,true);
+        sceneInfo=Caption("sceneInfo","Scene CunTrack - Frame tetap · tidak memindah scene",8.2f,false);
+        debugLog.Name="debugLog";debugLog.AccessibleName="Log diagnostik";debugLog.Multiline=true;debugLog.ReadOnly=true;
+        debugLog.ScrollBars=ScrollBars.Vertical;debugLog.WordWrap=true;debugLog.BorderStyle=BorderStyle.FixedSingle;
+        debugLog.BackColor=Color.White;debugLog.ForeColor=Ink;debugLog.TabStop=false;
+        logFont=new Font("Consolas",10.2f,GraphicsUnit.Pixel);debugLog.Font=logFont;
+
         tips.SetToolTip(restore,"Pulihkan transform saat terhubung. Gunakan sebelum Putus.");
         tips.SetToolTip(pause,"Hentikan gerak di posisi ini dengan Spasi atau Esc.");
         tips.SetToolTip(start,"Tarik kotak di kepala dan dada pembicara, lalu kunci.");
@@ -213,8 +284,8 @@ public sealed partial class AppForm {
         network.Name="network";
         options.Visible=network.Visible=false;
         options.BackColor=network.BackColor=Card;
-        Field(options,sensitivity,"sensitivity","Kepekaan",30,170);
-        Field(options,hold,"hold","Tahan (dtk)",214,110);
+        Field(tierPanel,sensitivity,"sensitivity","Kepekaan",30,170);
+        Field(options,hold,"hold","Tahan (dtk)",30,170);
         options.Controls.Add(holdSlider);
         holdSlider.ValueChanged+=(o,e)=>hold.Value=holdSlider.Value/100m;
         hold.ValueChanged+=(o,e)=>{
@@ -222,10 +293,12 @@ public sealed partial class AppForm {
             holdSlider.Value=(int)(hold.Value*100);
         };
         tips.SetToolTip(holdSlider,"Geser atau ketik durasi menunggu target, dari 0,75 sampai 10 detik.");
-        Field(options,motionRate,"motion","Gerak",339,100);
+        Field(tierPanel,motionRate,"motion","Gerak",339,100);
         Field(network,port,"port","Port lokal",30,94);
         Field(network,pwd,"password","Password WebSocket",139,169);
-        Field(options,detail,"detail","Detail tracking",322,133);
+        Field(tierPanel,detail,"detail","Detail tracking",322,133);
+        Field(tierPanel,autoZoomMax,"autoZoomMax","Batas zoom otomatis",322,133);
+
         pwd.UseSystemPasswordChar=true;
         pwd.BorderStyle=BorderStyle.None;
         port.BorderStyle=BorderStyle.None;
@@ -242,11 +315,14 @@ public sealed partial class AppForm {
         connect=ButtonFor("connect","Hubungkan",ConnectNow,true,"link");
         sourceLabel=Caption("sourceLabel","Sumber OBS",8.6f,true);
         network.Controls.AddRange(new Control[]{sourceLabel,camera,demo,disconnect,connect});
-        options.Controls.AddRange(new Control[]{keepSize,autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,advancedToggle,advancedBack,updateStatus,restore});
-        shell.Controls.AddRange(new Control[]{title,subtitle,detection,obs,settings,network,options,connection,tracking,match,
-            analysis,pane,status,start,pause,wide,zoomLabel,zoom,zoomText,footer,noteRate,credit});
+        tierPanel.Controls.AddRange(new Control[]{restore,diagLabel,diagConfig,sceneLabel,sceneInfo,debugLog});
+        options.Controls.AddRange(new Control[]{autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,updateStatus});
+        shell.Controls.AddRange(new Control[]{title,subtitle,detection,obs,settings,network,options,tierPanel,connection,tracking,match,
+            analysis,pane,status,start,pause,wide,zoomLabel,zoom,zoomText,keepSize,tierBasic,tierAdvanced,tierExpert,footer,noteRate,credit});
         network.Paint+=PaintCard;
         options.Paint+=PaintCard;
+        tierPanel.Paint+=PaintCard;
+
         InstallChrome();
         shell.Paint+=PaintStudio;
         shell.Resize+=(s,e)=>ArrangeStudio();
@@ -295,14 +371,14 @@ public sealed partial class AppForm {
         tips.SetToolTip(closeButton,"Tutup AB Track");
         tips.SetToolTip(home,"Tutup panel untuk memperbesar preview");
         shell.Controls.AddRange(new Control[]{hero,intro,home,sideObs,sideSettings,about,minimize,closeButton});
-        foreach(Control parent in new Control[]{shell,network,options})foreach(Control c in parent.Controls) {
+        foreach(Control parent in new Control[]{shell,network,options,tierPanel})foreach(Control c in parent.Controls) {
             if(c is Label && c!=detection && c!=connection && c!=zoomText)c.BackColor=Color.Transparent;
         }
         foreach(Control c in new Control[]{shell,title,subtitle,intro,hero}) {
             c.MouseDown+=DragWindow;
             c.DoubleClick+=(o,e)=>{if(o!=shell || shell.PointToClient(Cursor.Position).Y<U(122)) MaximizeOrRestore();};
         }
-        StyleCombo(detail);StyleCombo(motionRate);StyleCombo(sensitivity);
+        StyleCombo(detail);StyleCombo(motionRate);StyleCombo(sensitivity);StyleCombo(autoZoomMax);
         hold.BorderStyle=BorderStyle.None;
         camera.BackColor=Card;
         obs.Glyph="link";
@@ -320,11 +396,11 @@ public sealed partial class AppForm {
         shell.MouseMove+=(o,e)=>{int hit=Edge(e.Location);shell.Cursor=hit==0?Cursors.Default:
             hit==10||hit==11?Cursors.SizeWE:hit==12||hit==15?Cursors.SizeNS:hit==13||hit==17?Cursors.SizeNWSE:Cursors.SizeNESW;};
 
-        Disposed+=(o,e)=>{if(networkSkin!=null)networkSkin.Dispose();if(optionsSkin!=null)optionsSkin.Dispose();if(surface!=null)surface.Dispose();foreach(var face in typefaces.Values)face.Dispose();};
+        Disposed+=(o,e)=>{if(networkSkin!=null)networkSkin.Dispose();if(optionsSkin!=null)optionsSkin.Dispose();if(tierSkin!=null)tierSkin.Dispose();if(surface!=null)surface.Dispose();if(logFont!=null)logFont.Dispose();foreach(var face in typefaces.Values)face.Dispose();};
     }
 
     void About() {
-        MessageBox.Show(this,"AB Track "+AppInfo.Version+"\r\nCamera Tracking untuk OBS\r\nDibuat oleh Joel Hukubun\r\n\r\nSpasi atau Esc menahan bingkai saat jendela aktif.\r\nGunakan Transform awal sebelum Putus untuk memulihkan posisi kamera.",
+        MessageBox.Show(this,"AB Track "+AppInfo.Version+"\r\nCamera Tracking untuk OBS\r\nDibuat oleh Joel Hukubun\r\n\r\nSpasi atau Esc menahan bingkai saat jendela aktif.\r\nMode Dasar, Lanjutan, dan Ahli dipilih di bagian atas workspace.\r\nGunakan Transform awal sebelum Putus untuk memulihkan posisi kamera.",
             "Tentang AB Track",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
 
@@ -409,49 +485,58 @@ public sealed partial class AppForm {
         int m=U(164),r=w-U(35),span=r-m;
         int bottom=h-U(403);
         shell.SuspendLayout();
-        network.SuspendLayout();options.SuspendLayout();
+        network.SuspendLayout();options.SuspendLayout();tierPanel.SuspendLayout();
         Place(title,U(132),U(15),U(340),U(50),39,2);
-        Place(subtitle,U(133),U(62),Math.Max(127,U(321)),U(34),20,0);
+        Place(subtitle,U(133),U(66),Math.Max(127,U(321)),U(34),20,0);
         detection.Padding=new Padding(U(28),0,0,0);
         int detectW=Math.Max(94,U(200));
         Place(detection,w-U(487)-detectW,U(35),detectW,U(52),20,0);
         Place(obs,w-U(471),U(33),U(228),U(57),21,1);
         Place(settings,w-U(231),U(33),U(72),U(57),20,1);
-        Place(minimize,w-U(137),U(30),U(60),U(60),21,0);
+        Place(minimize,w-U(137),U(30),U(56),U(60),21,0);
         Place(closeButton,w-U(78),U(30),U(60),U(60),21,0);
         Place(home,U(7),U(152),U(118),U(104),19,1);
         Place(sideObs,U(7),U(267),U(118),U(104),19,0);
         Place(sideSettings,U(7),U(380),U(118),U(104),19,0);
         Place(about,U(7),U(547),U(118),U(104),19,0);
-        Place(hero,m-U(4),U(147),span,U(58),40,2);
-        Place(intro,m-U(3),U(201),span,U(36),22,0);
+        int selW=U(508),selX=m+span-selW,seg=(selW-U(10))/3;
+        Place(hero,m-U(4),U(136),span-U(530),U(50),38,2);
+        Place(tierBasic,selX,U(141),seg,U(46),20,1);
+        Place(tierAdvanced,selX+seg+U(5),U(141),seg,U(46),20,1);
+        Place(tierExpert,selX+2*(seg+U(5)),U(141),seg,U(46),20,1);
+        Place(intro,m-U(3),U(194),span,U(30),20,0);
         ArrangePreview(true);
         network.SetBounds(m,U(287),span,U(240));
         options.SetBounds(m,U(287),span,U(272));
+        tierPanel.SetBounds(m,U(296),span,U(224));
         int ox=U(43);
         int portW=U(340),pwdX=ox+portW+U(24),pwdW=span-ox-portW-U(24)-U(30);
         PutField(network,port,ox,portW);
         PutField(network,pwd,pwdX,pwdW);
         PutField(options,hold,ox,U(360));
-        int part=(span-U(130))/4;
-        int ax1=ox, ax2=ox+part+U(22), ax3=ox+2*(part+U(22));
-        PutField(options,sensitivity,ax1,part);
-        PutField(options,motionRate,ax2,part);
-        PutField(options,detail,ax3,part);
-        restore.SetBounds(ox,U(170),U(260),U(52));
-        advancedBack.SetBounds(span-U(38)-U(180),U(170),U(180),U(52));
-        keepSize.SetBounds(ox+U(360)+U(24),U(54),span-U(360)-U(24)-U(43)-U(38),U(48));
-        autoStart.SetBounds(ox,U(112),U(465),U(48));
-        autoUpdate.SetBounds(ox+U(485),U(112),span-U(485)-U(43)-U(38),U(48));
+        autoStart.SetBounds(ox+U(384),U(54),span-U(384)-U(43)-U(38),U(48));
+        autoUpdate.SetBounds(ox,U(112),U(465),U(48));
+        checkUpdate.SetBounds(ox+U(487),U(112),span-U(487)-U(43)-U(38),U(48));
         Place(updateStatus,ox,U(168),span-U(80),U(34),19,0);
-        checkUpdate.SetBounds(ox,U(208),U(230),U(46));
-        updateAction.SetBounds(ox+U(242),U(208),U(300),U(46));
-        cancelUpdate.SetBounds(ox+U(554),U(208),U(130),U(46));
-        advancedToggle.SetBounds(span-U(38)-U(150),U(208),U(150),U(46));
+        updateAction.SetBounds(ox,U(208),U(320),U(46));
+        cancelUpdate.SetBounds(ox+U(334),U(208),U(150),U(46));
         int right=hold.Right;
         hold.Width=Math.Max(49,U(108));
         hold.Left=right-hold.Width;
         holdSlider.SetBounds(ox+U(9),U(63),hold.Left-ox-U(17),U(42));
+        int tx=U(50),inner=span-U(100);
+        int part=(inner-U(44))/3;
+        int ax1=tx,ax2=tx+part+U(22),ax3=tx+2*(part+U(22));
+        PutField(tierPanel,sensitivity,ax1,part);
+        PutField(tierPanel,motionRate,ax2,part);
+        PutField(tierPanel,detail,ax3,part);
+        PutFieldAt(tierPanel,autoZoomMax,tx,U(235),U(114),U(158));
+        Place(sceneLabel,tx+U(248),U(114),inner-U(248),U(36),20,1);
+        Place(sceneInfo,tx+U(252),U(160),inner-U(256),U(40),19,0);
+        Place(diagLabel,tx,U(10),inner,U(30),19,0);
+        Place(diagConfig,tx,U(40),inner,U(56),19,0);
+        debugLog.SetBounds(tx,U(100),Math.Max(U(200),inner-U(220)),U(108));
+        restore.SetBounds(tx+inner-U(210),U(100),U(210),U(100));
         int block=span-U(618);
         Place(sourceLabel,U(87),U(149),block-U(92),U(33),21,1);
         Place(camera,U(89),U(183),block-U(96),U(34),20,0);
@@ -463,16 +548,20 @@ public sealed partial class AppForm {
         Place(start,m-U(2),bottom+U(111),a+U(18),U(72),22,1);
         Place(pause,m+a+U(29),bottom+U(111),a+U(4),U(72),22,1);
         Place(wide,m+2*a+U(45),bottom+U(111),span-2*a-U(43),U(72),22,1);
-        Place(zoomLabel,m-U(4),bottom+U(209),U(98),U(58),22,1);
-        zoom.SetBounds(m+U(86),bottom+U(211),span-U(390),U(62));
-        Place(zoomText,r-U(255),bottom+U(218),U(105),U(50),22,1);
-        // Transform awal lives in Setelan > Lanjutan.
+        Place(zoomLabel,m-U(4),bottom+U(209),U(82),U(58),22,1);
+        int keepW=U(390);
+        int zoomW=span-U(86)-U(105)-keepW-U(30);
+        zoom.SetBounds(m+U(86),bottom+U(211),zoomW,U(62));
+        Place(zoomText,m+U(86)+zoomW+U(8),bottom+U(218),U(105),U(50),22,1);
+        Place(keepSize,r-keepW,bottom+U(207),keepW,U(54),19,1);
         Place(footer,m+U(48),h-U(86),U(136),U(43),18,0);
         Place(noteRate,m+U(255),h-U(86),U(256),U(43),18,0);
         Place(credit,r-U(286),h-U(86),U(285),U(43),18,0);
         ClipCorners(connection,U(12));ClipCorners(detection,U(23));
-        ClipCorners(zoomText,U(12));ClipCorners(network,U(20));ClipCorners(options,U(20));
-        network.ResumeLayout();options.ResumeLayout();
+        ClipCorners(zoomText,U(12));ClipCorners(network,U(20));ClipCorners(options,U(20));ClipCorners(tierPanel,U(20));
+        tierPanel.Visible=drawer==null&&currentTier!="basic";
+        UpdateTierControlAvailability();
+        network.ResumeLayout();options.ResumeLayout();tierPanel.ResumeLayout();
         shell.ResumeLayout();
         if(surface!=null){surface.Dispose();surface=null;}
         shell.Invalidate(true);
@@ -485,7 +574,14 @@ public sealed partial class AppForm {
         Place(field,x+inset,top,width-2*inset,h-U(6),21,0);
         field.Top=top+(h-field.Height)/2;
     }
-
+    void PutFieldAt(Panel owner,Control field,int x,int width,int labelY,int fieldTop) {
+        int inset=U(field is ComboBox?11:15);
+        var label=owner.Controls[field.Name+"Label"];
+        Place(label,x-U(4),labelY,width+U(6),U(36),20,1);
+        int h=U(48);
+        Place(field,x+inset,fieldTop,width-2*inset,h-U(6),21,0);
+        field.Top=fieldTop+(h-field.Height)/2;
+    }
     static void Tint(Graphics g,Rectangle rect,int radius,Color top,Color end,Color border) {
         using(var path=StudioButton.Round(rect,Math.Max(1,radius)))
         using(var b=new LinearGradientBrush(rect,top,end,34f))
@@ -571,11 +667,11 @@ public sealed partial class AppForm {
         }
     }
     // Child labels and buttons request the same panel background. Rasterize it once per size.
-    Bitmap networkSkin,optionsSkin;
+    Bitmap networkSkin,optionsSkin,tierSkin;
     void PaintCard(object sender, PaintEventArgs e) {
         Panel panel=(Panel)sender;
         bool isNetwork=panel==network;
-        Bitmap skin=isNetwork?networkSkin:optionsSkin;
+        Bitmap skin=isNetwork?networkSkin:panel==options?optionsSkin:tierSkin;
         if(skin==null || skin.Size!=panel.ClientSize) {
             if(skin!=null)skin.Dispose();
             skin=new Bitmap(panel.Width,panel.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
@@ -583,7 +679,7 @@ public sealed partial class AppForm {
                 canvas.Clear(Card);
                 DrawCard(panel,canvas);
             }
-            if(isNetwork)networkSkin=skin;else optionsSkin=skin;
+            if(isNetwork)networkSkin=skin;else if(panel==options)optionsSkin=skin;else tierSkin=skin;
         }
         Blit(e.Graphics,skin);
     }
@@ -598,14 +694,17 @@ public sealed partial class AppForm {
         return bounds;
     }
     void DrawCard(Panel panel,Graphics g) { // painter
-
         g.SmoothingMode=SmoothingMode.AntiAlias;
         Tint(g,new Rectangle(0,0,panel.Width-1,panel.Height-1),U(19),Color.FromArgb(250,249,255),Color.FromArgb(237,239,255),Stroke);
         if(panel==network) {
             using(var p=new Pen(Stroke))g.DrawLine(p,U(34),U(131),panel.Width-U(30),U(131));
             Symbol(g,"camera",U(34),U(160),35,Ink);
         }
-        DrawFields(panel,g,panel==network?new Control[]{port,pwd}:new Control[]{sensitivity,hold,motionRate,detail});
+        if(panel==tierPanel&&sceneInfo!=null&&sceneInfo.Visible) {
+            var sr=new Rectangle(sceneInfo.Left-U(4),sceneInfo.Top-U(2),sceneInfo.Width+U(8),sceneInfo.Height+U(4));
+            Tint(g,sr,U(10),Color.FromArgb(247,247,255),Color.White,Color.FromArgb(214,212,235));
+        }
+        DrawFields(panel,g,panel==network?new Control[]{port,pwd}:panel==options?new Control[]{hold}:new Control[]{sensitivity,motionRate,detail,autoZoomMax});
     }
     void DrawFields(Panel panel,Graphics g,Control[] fields) {
         foreach(Control f in fields) {
@@ -614,7 +713,7 @@ public sealed partial class AppForm {
             if(lab==null||!lab.Visible)continue;
             var rect=new Rectangle(lab.Left+U(4),lab.Top+U(42),lab.Width-U(6),U(50));
             Tint(g,rect,U(10),Color.White,Color.FromArgb(251,250,255),(f.Focused || f==hold && holdSlider.Focused)?Blue:Color.FromArgb(197,194,220));
-            Symbol(g,f==port?"link":f==pwd?"lock":f==detail?"layers":"sliders",lab.Left-U(36),lab.Top+U(7),23,Slate);
+            Symbol(g,f==port?"link":f==pwd?"lock":f==detail?"layers":f==autoZoomMax?"meter":"sliders",lab.Left-U(36),lab.Top+U(7),23,Slate);
         }
     }
     void PaintPresence(object sender,PaintEventArgs e) {
@@ -627,7 +726,6 @@ public sealed partial class AppForm {
         UpdatePresence();
         presenceTimer.Tick+=(s,e)=>UpdatePresence();
         presenceTimer.Start();
-        SetAdvancedView(false);
         ToggleDrawer(null);
     }
 
@@ -708,7 +806,7 @@ public sealed partial class AppForm {
 }
 internal sealed class StudioButton : Button {
     internal bool Primary;
-    internal bool ToggleStyle, Checked;
+    internal bool ToggleStyle, Checked, TierStyle;
     internal string Glyph;
     bool hot, down;
     public StudioButton() {
@@ -828,6 +926,20 @@ internal sealed class StudioButton : Button {
         if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(4,4,Width-8,Height-8),ink,BackColor);
     }
     internal bool Selected;
+    void PaintTier(Graphics g) {
+        bool on=Selected;
+        Color ink=Enabled?(on?Color.White:Color.FromArgb(52,36,92)):Color.FromArgb(130,126,150);
+        int z=Math.Max(1,Height/24);
+        var r=new Rectangle(z,z,Width-2*z-1,Height-2*z-1);
+        Color top=on?Color.FromArgb(122,72,230):Color.White,end=on?Color.FromArgb(74,38,166):Color.FromArgb(241,240,252);
+        if(hot&&Enabled&&!on)end=Color.FromArgb(229,220,255);
+        if(down)top=end;
+        using(var path=Round(r,Math.Max(4,Height/2)))
+        using(var fill=new LinearGradientBrush(r,top,end,42f))
+        using(var pen=new Pen(on?Color.FromArgb(120,82,225):Color.FromArgb(202,198,225))){g.FillPath(fill,path);g.DrawPath(pen,path);}
+        TextRenderer.DrawText(g,Text,Font,r,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(2,2,Width-4,Height-4),ink,Color.Transparent);
+    }
     internal static void DrawGlyph(Graphics g,string name,int x,int y,int size,Color color) {
         var save=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(size/16f,size/16f);
         IconAt(g,name,0,0,color);
@@ -837,6 +949,7 @@ internal sealed class StudioButton : Button {
         var g=e.Graphics;
         g.SmoothingMode=SmoothingMode.AntiAlias;
         if(ToggleStyle){PaintToggle(g);return;}
+        if(TierStyle){PaintTier(g);return;}
         bool side=Name.StartsWith("side");
         bool bare=Name=="close"||Name=="minimize";
         bool vivid=Primary && !side && Name!="obs" && Name!="settings";

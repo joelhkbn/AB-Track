@@ -27,7 +27,7 @@ public class Controller {
  public string State="PAUSED"; public string Info="Pilih orangnya di preview.";
  public Window View=Window.Wide;public Window Goal=Window.Wide;public bool ExternalMotion=false;double panVX,panVY,zoomV;public Rectangle Box; public double Score; public double Zoom=1.5;
  public double AlternateScore,AnchorColor,AnchorParts;public int PartsAgreed;public double HoldSeconds=2.4;public int Sensitivity=1; // 0 strict, 1 balanced, 2 tolerant; independent of re-identification thresholds
- public bool KeepSubjectSize=true;double sizeRefH,sizeRatio=1,sizeBand=1,sizeZoom=1.5;
+ public bool KeepSubjectSize=true;public double KeepSizeMaxZoom=2.0;double sizeRefH,sizeRatio=1,sizeBand=1,sizeZoom=1.5;
  internal bool RequiresSelection {get{return ambiguityHold && (State=="HOLD" || State=="LOST");}}
  internal bool Confirming {get{return relockCount==1 && (State=="HOLD" || State=="LOST");}}
  public bool Armed{get{return State=="TRACKING"||State=="DEGRADED"||State=="HOLD"||State=="LOST";}}
@@ -432,9 +432,10 @@ public class Controller {
   sizeRatio+=(ratio-sizeRatio)*gain;
   if(sizeBand<=0)sizeBand=1;
   if(sizeRatio>sizeBand*1.07||sizeRatio<sizeBand/1.07)sizeBand=sizeRatio;
-  double desired=Clamp(Clamp(Zoom,1.1,2.0)*sizeBand,1.1,2.0);
+  double baseZoom=Clamp(Zoom,1.1,2.0),cap=Clamp(Math.Max(baseZoom,KeepSizeMaxZoom),1.1,2.0);
+  double desired=Clamp(baseZoom*sizeBand,1.1,cap);
   double maxStep=.60*Math.Max(.005,dt);
-  sizeZoom=Clamp(sizeZoom+Clamp(desired-sizeZoom,-maxStep,maxStep),1.1,2.0);
+  sizeZoom=Clamp(sizeZoom+Clamp(desired-sizeZoom,-maxStep,maxStep),1.1,cap);
   if(Math.Abs(desired-sizeZoom)<.0015)sizeZoom=desired;
  }
  void FrameTarget(double dt,bool weak,double dx) {

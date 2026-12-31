@@ -169,6 +169,23 @@ class SizeChecks {
         for(int i=1;i<=30;i++){using(var b=FigureFrame(0.82,70,60,true,-1))Tick(off,b);}
         Check(Math.Abs(off.Goal.Z-1.5)<.02,"Toggle mati mempertahankan zoom tetap v0.8.3");
     }
+    static void TestAutoZoomCap(){
+        Section("Batas zoom otomatis");
+        Rectangle box;var c=Locked(1.5,1.0,out box);
+        c.KeepSizeMaxZoom=1.75;
+        double cap=0;
+        for(int i=1;i<=40;i++){
+            double s=1.0-0.20*(i/40.0);
+            using(var b=FigureFrame(s,70,60,true,-1)){Tick(c,b);cap=Math.Max(cap,Math.Max(c.Goal.Z,c.View.Z));}
+        }
+        Check(c.State=="TRACKING"&&cap<=1.75+1e-6,"Batas autozoom 1.75x menahan goal dan view (maks "+cap.ToString("F3")+")");
+        c.KeepSizeMaxZoom=1.5;
+        for(int i=0;i<140;i++){using(var b=FigureFrame(0.80,70,60,true,-1))Tick(c,b);}
+        Check(c.Goal.Z<=1.5+1e-6&&c.View.Z<=1.5+.01,"Batas autozoom 1.50x tidak melebihi zoom operator (goal "+c.Goal.Z.ToString("F3")+", view "+c.View.Z.ToString("F3")+")");
+        c.KeepSizeMaxZoom=0.5;c.Zoom=1.0;
+        for(int i=0;i<140;i++){using(var b=FigureFrame(0.80,70,60,true,-1))Tick(c,b);}
+        Check(Math.Abs(c.Goal.Z-1.1)<1e-6&&Math.Abs(c.View.Z-1.1)<.01,"Batas autozoom rendah dijepit ke minimum 1.10x (goal "+c.Goal.Z.ToString("F3")+", view "+c.View.Z.ToString("F3")+")");
+    }
     static void TestBindingAndScenes(){
         Section("Konsistensi transform dan scene");
         var fake=new Fake();
@@ -193,6 +210,7 @@ class SizeChecks {
         try {
             TestApproachRetreat();
             TestHoldAndOverride();
+            TestAutoZoomCap();
             TestBindingAndScenes();
             Console.WriteLine(pass+" PASS, "+fail+" FAIL");
             return fail==0?0:1;
