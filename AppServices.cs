@@ -57,6 +57,15 @@ public sealed class AppSettings {
     public bool KeepSubjectSize=true;
     public string UiTier="basic";
     public string UiTheme="light";
+    public string TrackingMode="sermon";
+    public static string NormalizeTrackingMode(string raw){
+        if(String.IsNullOrEmpty(raw))return "sermon";
+        switch(raw.Trim().ToLowerInvariant()){
+            case "sermon":case "khotbah":return "sermon";
+            case "worship":case "wl":case "grup":case "wl-grup":return "worship";
+            default:return "sermon";
+        }
+    }
     public static string NormalizeTheme(string raw){
         if(String.IsNullOrEmpty(raw))return "light";
         switch(raw.Trim().ToLowerInvariant()){
@@ -95,6 +104,7 @@ public sealed class AppSettings {
             if(map.TryGetValue("uiTier",out v)&&v!=null)s.UiTier=NormalizeTier(Convert.ToString(v,CultureInfo.InvariantCulture));
             else if(map.TryGetValue("tier",out v)&&v!=null)s.UiTier=NormalizeTier(Convert.ToString(v,CultureInfo.InvariantCulture));
             if(map.TryGetValue("uiTheme",out v)&&v!=null)s.UiTheme=NormalizeTheme(Convert.ToString(v,CultureInfo.InvariantCulture));
+            if(map.TryGetValue("trackingMode",out v)&&v!=null)s.TrackingMode=NormalizeTrackingMode(Convert.ToString(v,CultureInfo.InvariantCulture));
         } catch {return new AppSettings();}
         return s;
     }
@@ -108,10 +118,12 @@ public sealed class AppSettings {
             var map=new Dictionary<string,object>();
             UiTier=NormalizeTier(UiTier);
             UiTheme=NormalizeTheme(UiTheme);
+            TrackingMode=NormalizeTrackingMode(TrackingMode);
             map["autoUpdate"]=AutoUpdate;
             map["keepSubjectSize"]=KeepSubjectSize;
             map["uiTier"]=UiTier;
             map["uiTheme"]=UiTheme;
+            map["trackingMode"]=TrackingMode;
             var js=new JavaScriptSerializer();
             string text=js.Serialize(map);
             tmp=path+".tmp-"+Guid.NewGuid().ToString("N");

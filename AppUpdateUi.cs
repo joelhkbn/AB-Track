@@ -22,11 +22,13 @@ public sealed partial class AppForm {
     void InitServices() {
         appSettings=AppSettings.Load();
         appSettings.UiTheme=AppSettings.NormalizeTheme(appSettings.UiTheme);
+        appSettings.TrackingMode=AppSettings.NormalizeTrackingMode(appSettings.TrackingMode);
         Theme.Dark=appSettings.UiTheme=="dark";
         currentTier=AppSettings.NormalizeTier(appSettings.UiTier);
         autoStartManager=new AutoStart();
         updateService=new UpdateService();
         tr.KeepSubjectSize=appSettings.KeepSubjectSize;
+        tr.TrackingMode=appSettings.TrackingMode;
         updateLauncher=LaunchStagedUpdate;
         confirmInstall=ConfirmInstallDialog;
         autoCheckTimer.Tick+=(s,e)=>{autoCheckTimer.Stop();if(!closing&&appSettings.AutoUpdate&&!updateBusy&&stagedUpdate==null)StartUpdateCheck(false);};
@@ -36,6 +38,7 @@ public sealed partial class AppForm {
         autoStart.Checked=autoStartManager.IsEnabled();
         autoUpdate.Checked=appSettings.AutoUpdate;
         if(themeToggle!=null)themeToggle.Checked=Theme.Dark;
+        if(trackingModeToggle!=null)trackingModeToggle.Checked=appSettings.TrackingMode=="worship";
         tips.SetToolTip(keepSize,"Ukuran kepala dan dada saat Kunci jadi acuan. Subjek menjauh: zoom in. Mendekat: zoom out.");
         tips.SetToolTip(autoStart,"Jalankan AB Track saat login Windows untuk pengguna ini. Tidak menyambung ke OBS otomatis.");
         tips.SetToolTip(autoUpdate,"Periksa rilis stabil resmi di GitHub. Pemasangan selalu meminta konfirmasi.");
@@ -63,6 +66,8 @@ public sealed partial class AppForm {
     void OnToggleChanged(StudioButton t) {
         if(t==themeToggle){
             SetTheme(t.Checked);
+        } else if(t==trackingModeToggle){
+            SetTrackingMode(t.Checked);
         } else if(t==keepSize){
             tr.KeepSubjectSize=keepSize.Checked;
             appSettings.KeepSubjectSize=keepSize.Checked;

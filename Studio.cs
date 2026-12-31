@@ -56,7 +56,7 @@ public sealed partial class AppForm {
     Label optTitle,optSub,holdLabel,detailLabel,optInfo;
     Label netTitle,netSub,portLabel,pwdLabel,sourceLabel,netNote;
     Label tracking,sceneRow,updateStatus;
-    StudioButton autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,themeToggle,demo,disconnect,connect;
+    StudioButton autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,themeToggle,trackingModeToggle,demo,disconnect,connect;
     readonly TrackBar holdSlider=new ZoomBar { Name="holdSlider", AccessibleName="Tahan (dtk)", AutoSize=false, TickStyle=TickStyle.None, Minimum=75, Maximum=1000, Value=240, SmallChange=5, LargeChange=100, BackColor=Color.White };
     Rectangle headerRect,previewRect,dockRect,panelRect,optionsRect,networkRect,statusRowRect;
     Rectangle logoRect,segContainerRect,tierIconRect,sceneIconRect,segTrackRect,logRect,optIconRect,netIconRect,dockDividerRect;
@@ -154,6 +154,26 @@ public sealed partial class AppForm {
         if(themeToggle!=null)themeToggle.Checked=dark;
         ApplyTheme();
     }
+    void SetTrackingMode(bool worship) {
+        string mode=worship?"worship":"sermon";
+        appSettings.TrackingMode=mode;
+        if(tr!=null)tr.TrackingMode=mode;
+        string err;
+        bool saved=appSettings.TrySave(out err);
+        bool active=tr!=null&&(tr.Armed||selecting);
+        if(active) {
+            epoch++;
+            selecting=false;
+            pane.Selection=Rectangle.Empty;
+            tr.Pause();
+            external=worship?"Mode WL / grup aktif. Pilih dan kunci WL secara manual.":"Mode Khotbah aktif. Pilih dan kunci pembicara secara manual.";
+            AddDebugLog("Mode tracking: "+(worship?"WL / grup":"Khotbah")+". Perlu kunci manual.");
+        }
+        if(trackingModeToggle!=null)trackingModeToggle.Checked=worship;
+        if(!saved)SetUpdateStatus("Gagal menyimpan setelan: "+err);
+        else SetUpdateStatus(worship?"Mode WL / grup aktif: hanya WL yang dikunci manual yang diikuti.":"Mode Khotbah aktif: perilaku satu pembicara seperti 0.8.10.");
+        RefreshUI();
+    }
     void ApplyTheme() {
         BackColor=Paper;ForeColor=Ink;
         if(shell!=null)shell.BackColor=Paper;
@@ -169,6 +189,7 @@ public sealed partial class AppForm {
         if(sensitivityValue!=null){sensitivityValue.BadgeBack=Theme.PurpleSoft;sensitivityValue.BadgeFore=Theme.PurpleDeep;}
         if(motionValue!=null){motionValue.BadgeBack=Theme.PurpleSoft;motionValue.BadgeFore=Theme.PurpleDeep;}
         if(themeToggle!=null)themeToggle.Checked=Theme.Dark;
+        if(trackingModeToggle!=null)trackingModeToggle.Checked=appSettings!=null&&AppSettings.NormalizeTrackingMode(appSettings.TrackingMode)=="worship";
         ApplyLabelColors(this);
         RefreshDiagnostics();
         ShowStatus();
@@ -176,7 +197,7 @@ public sealed partial class AppForm {
         if(surface!=null){surface.Dispose();surface=null;}
         if(shell!=null)shell.Invalidate(true);
         if(pane!=null)pane.Invalidate();
-        foreach(Control c in new Control[]{dockPanel,tierPanel,options,network,zoom,sensitivity,motionRate,holdSlider,themeToggle})if(c!=null)c.Invalidate(true);
+        foreach(Control c in new Control[]{dockPanel,tierPanel,options,network,zoom,sensitivity,motionRate,holdSlider,themeToggle,trackingModeToggle})if(c!=null)c.Invalidate(true);
     }
     void ApplyLabelColors(Control root) {
         foreach(Control c in root.Controls) {
@@ -187,6 +208,7 @@ public sealed partial class AppForm {
     }
     void ApplyTier(bool fromUser) {
         currentTier=AppSettings.NormalizeTier(currentTier);
+        if(tr!=null&&appSettings!=null)tr.TrackingMode=appSettings.TrackingMode;
         if(tierBasic!=null) {
             tierBasic.Selected=currentTier=="basic";
             tierAdvanced.Selected=currentTier=="advanced";
@@ -246,7 +268,7 @@ public sealed partial class AppForm {
         SetTab(restore,exp);SetTab(debugLog,exp);SetTab(expertExpand,exp);
         SetTab(detail,opt||(exp&&expertExpanded));
         SetTab(holdSlider,opt);SetTab(hold,opt);
-        SetTab(autoStart,opt);SetTab(autoUpdate,opt);SetTab(themeToggle,opt);
+        SetTab(autoStart,opt);SetTab(autoUpdate,opt);SetTab(themeToggle,opt);SetTab(trackingModeToggle,opt);
         SetTab(checkUpdate,opt&&checkUpdate.Visible&&checkUpdate.Enabled);
         SetTab(updateAction,opt&&updateAction.Visible&&updateAction.Enabled);
         SetTab(cancelUpdate,opt&&cancelUpdate.Visible&&cancelUpdate.Enabled);
@@ -372,6 +394,8 @@ public sealed partial class AppForm {
         autoUpdate=ButtonFor("autoUpdate","Pembaruan otomatis",null,false,"");
         themeToggle=ButtonFor("themeToggle","Mode gelap",null,false,"");
         themeToggle.ToggleStyle=true;themeToggle.AccessibleName="Mode gelap";
+        trackingModeToggle=ButtonFor("trackingModeToggle","Mode WL / grup",null,false,"");
+        trackingModeToggle.ToggleStyle=true;trackingModeToggle.AccessibleName="Mode WL / grup";
         checkUpdate=ButtonFor("checkUpdate","Cek pembaruan",()=>StartUpdateCheck(true),false,"reset");
         updateAction=ButtonFor("updateAction","Unduh pembaruan",()=>OnUpdateAction(),true,"");
         cancelUpdate=ButtonFor("cancelUpdate","Batal",()=>CancelUpdateDownload(),false,"");
@@ -383,10 +407,11 @@ public sealed partial class AppForm {
         tips.SetToolTip(autoStart,"Jalankan AB Track saat login Windows untuk pengguna ini. Tidak menyambung ke OBS otomatis.");
         tips.SetToolTip(autoUpdate,"Periksa rilis stabil resmi di GitHub. Pemasangan selalu meminta konfirmasi.");
         tips.SetToolTip(themeToggle,"Ganti tampilan terang atau gelap. Pilihan disimpan untuk pengguna ini.");
+        tips.SetToolTip(trackingModeToggle,"Bawaan Khotbah: perilaku 0.8.10 untuk satu pembicara. Aktif WL / grup: hanya mengikuti WL yang dikunci manual; tanpa kunci otomatis, pindah scene, atau mulai otomatis.");
         tips.SetToolTip(checkUpdate,"Cek rilis stabil resmi di GitHub sekarang, tanpa mengubah framing atau menutup aplikasi.");
         options.Name="options";options.BackColor=Card;
         options.Controls.AddRange(new Control[]{optTitle,optSub,themeToggle,holdLabel,holdSlider,hold,detailLabel,detail,
-            autoStart,autoUpdate,checkUpdate,updateAction,cancelUpdate,updateStatus,about,optInfo});
+            autoStart,autoUpdate,trackingModeToggle,checkUpdate,updateAction,cancelUpdate,updateStatus,about,optInfo});
         // Network drawer
         netTitle=Caption("netTitle","Koneksi OBS",16,true);
         netSub=Caption("netSub","WebSocket lokal di komputer ini",11,false);
@@ -411,7 +436,7 @@ public sealed partial class AppForm {
             pane,dockPanel,tierPanel,options,network,tracking,sceneRow});
         dockPanel.Paint+=PaintCard;tierPanel.Paint+=PaintCard;options.Paint+=PaintCard;network.Paint+=PaintCard;
         options.Visible=network.Visible=false;
-        foreach(var t in new[]{keepSize,autoStart,autoUpdate,themeToggle}){t.Click+=(s,e)=>OnToggleChanged((StudioButton)s);}
+        foreach(var t in new[]{keepSize,autoStart,autoUpdate,themeToggle,trackingModeToggle}){t.Click+=(s,e)=>OnToggleChanged((StudioButton)s);}
         expertExpand.Click+=(s,e)=>ToggleExpertExpand();
         holdSlider.ValueChanged+=(o,e)=>hold.Value=holdSlider.Value/100m;
         hold.ValueChanged+=(o,e)=>{tr.HoldSeconds=(double)hold.Value;holdSlider.Value=(int)(hold.Value*100);};
@@ -883,39 +908,40 @@ public sealed partial class AppForm {
             if(!narrow)optSub.SetBounds(pad,34,titleW,16);
             int y=narrow?40:56;
             drawerRules.Add(new Rectangle(pad,y,innerW,1));
-            y+=compact?8:12;
+            y+=compact?6:8;
             SetFont(holdLabel,12.5f,1);
             holdLabel.SetBounds(pad,y,innerW,18);
-            int fieldY=y+20,numW=72,numH=30,holdFieldW=numW+16;
+            int fieldY=y+20,numW=72,numH=compact?28:30,holdFieldW=numW+16;
             int sliderW=innerW-holdFieldW-8;
-            holdSlider.SetBounds(pad,fieldY,sliderW,26);
+            holdSlider.SetBounds(pad,fieldY+(compact?1:0),sliderW,compact?24:26);
             drawerFields.Add(new Rectangle(pad+sliderW+8,fieldY,holdFieldW,numH));
-            hold.SetBounds(pad+sliderW+16,fieldY+5,numW,numH-10);
+            hold.SetBounds(pad+sliderW+16,fieldY+(compact?4:5),numW,numH-(compact?8:10));
             SetFont(hold,12,0);
-            y+=56;
+            y+=compact?50:52;
             SetFont(detailLabel,12.5f,1);
             detailLabel.SetBounds(pad,y,innerW,18);
             int detailY=y+20;
-            drawerFields.Add(new Rectangle(pad,detailY,innerW,34));
-            detail.SetBounds(pad+8,detailY+7,innerW-16,22);
+            drawerFields.Add(new Rectangle(pad,detailY,innerW,compact?30:34));
+            detail.SetBounds(pad+8,detailY+(compact?4:7),innerW-16,22);
             SetFont(detail,12,0);
-            y+=60;
-            int toggleH=compact?30:36;
-            SetFont(autoStart,compact?11.5f:12.5f,1);SetFont(autoUpdate,compact?11.5f:12.5f,1);SetFont(themeToggle,compact?11f:12f,1);
-            autoStart.SetBounds(pad,y,innerW,toggleH);y+=toggleH+(compact?2:4);
-            autoUpdate.SetBounds(pad,y,innerW,toggleH);y+=toggleH+(compact?4:8);
-            int btnH=compact?32:38;
+            y+=compact?52:56;
+            int toggleH=compact?28:36;
+            SetFont(autoStart,compact?11.5f:12.5f,1);SetFont(autoUpdate,compact?11.5f:12.5f,1);SetFont(trackingModeToggle,compact?11.5f:12.5f,1);SetFont(themeToggle,compact?11f:12f,1);
+            autoStart.SetBounds(pad,y,innerW,toggleH);y+=toggleH+(compact?1:2);
+            autoUpdate.SetBounds(pad,y,innerW,toggleH);y+=toggleH+(compact?1:2);
+            trackingModeToggle.SetBounds(pad,y,innerW,toggleH);y+=toggleH+(compact?3:4);
+            int btnH=compact?30:38;
             SetFont(checkUpdate,compact?11.5f:12.5f,1);
-            checkUpdate.SetBounds(pad,y,innerW,btnH);y+=btnH+(compact?4:8);
+            checkUpdate.SetBounds(pad,y,innerW,btnH);y+=btnH+(compact?3:4);
             SetFont(updateStatus,compact?10.5f:11.5f,0);
-            updateStatus.SetBounds(pad,y,innerW,compact?24:28);y+=compact?26:32;
+            updateStatus.SetBounds(pad,y,innerW,compact?22:28);y+=compact?24:30;
             SetFont(updateAction,compact?11.5f:12.5f,1);SetFont(cancelUpdate,compact?11.5f:12.5f,1);
             int actW=Math.Max(110,innerW-90);
             updateAction.SetBounds(pad,y,actW,btnH);
             cancelUpdate.SetBounds(pad+actW+8,y,Math.Max(60,innerW-actW-8),btnH);
-            y+=btnH+(compact?4:8);
+            y+=btnH+(compact?3:4);
             SetFont(about,compact?11.5f:12.5f,1);
-            about.SetBounds(pad,y,innerW,compact?30:34);
+            about.SetBounds(pad,y,innerW,compact?28:34);
             SetFont(optInfo,10f,0);
             optInfo.SetBounds(pad,H-24,innerW,16);
         } else {
@@ -1097,7 +1123,7 @@ public sealed partial class AppForm {
         timer.Stop();ShowInTaskbar=false;Opacity=0;StartPosition=FormStartPosition.Manual;Location=new Point(-4000,-4000);
         currentTier=AppSettings.NormalizeTier(tier);expertExpanded=false;drawer=null;
         ClientSize=size;Show();Application.DoEvents();
-        tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.Value,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize,KeepSizeMaxZoom=AutoZoomMaxValue};
+        tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.Value,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize,KeepSizeMaxZoom=AutoZoomMaxValue,TrackingMode=appSettings.TrackingMode};
         int x=135,y=61;
         using(var b=Demo.Frame(x,y,true,290)){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));for(int i=0;i<16;i++){tr.Tick(new Pixels(b),.125);for(int j=0;j<4;j++)tr.AdvanceMotion(.03125);}pane.SetImage(new Bitmap(b));pane.DemoPose(pane.Pic,x,y,true,290);}
         demoMode=true;bind=null;external="";selecting=false;tick=0;
