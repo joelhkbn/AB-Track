@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -8,8 +9,8 @@ using System.Windows.Forms;
 [assembly:System.Reflection.AssemblyProduct("AB Track")]
 [assembly:System.Reflection.AssemblyDescription("Dibuat oleh Joel Hukubun")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) Joel Hukubun")]
-[assembly:System.Reflection.AssemblyVersion("0.8.11.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.8.11.0")]
+[assembly:System.Reflection.AssemblyVersion("0.8.12.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.8.12.0")]
 namespace CunTrack {
 public static class Theme {
  public static bool Dark=false;
@@ -247,7 +248,7 @@ public sealed partial class AppForm:Form {
  ZoomBar motionRate=new ZoomBar{Minimum=0,Maximum=2,Value=2,SmallChange=1,LargeChange=1,TickStyle=TickStyle.None,AutoSize=false,BackColor=Color.White};
  ZoomBar sensitivity=new ZoomBar{Minimum=0,Maximum=2,Value=1,SmallChange=1,LargeChange=1,TickStyle=TickStyle.None,AutoSize=false,BackColor=Color.White};
  NumericUpDown hold=new NumericUpDown{Minimum=.75M,Maximum=10M,Value=2.4M,DecimalPlaces=2,Increment=.25M,Width=68};
- Controller tr=new Controller{HoldSeconds=2.4,ExternalMotion=true}; SocketObs socket;Binding bind;bool demoMode=true,busy=false,selecting=false,closing=false;int epoch=0,tick=0;string external="";Timer timer=new Timer{Interval=10}; Stopwatch clock=Stopwatch.StartNew();double last,lastCaptureStarted,nextDetect,nextMotion,lastMotion;public int MotionRate{get{return motionRate.Value==0?15:motionRate.Value==1?24:30;}} public double AutoZoomMaxValue{get{return autoZoomValue;}} 
+ Controller tr=new Controller{HoldSeconds=2.4,ExternalMotion=true}; SocketObs socket;Binding bind;bool demoMode=true,busy=false,selecting=false,closing=false;int epoch=0,tick=0;string external="";Timer timer=new Timer{Interval=10}; Stopwatch clock=Stopwatch.StartNew();double last,lastCaptureStarted,nextDetect,nextMotion,lastMotion;readonly List<double> captureTimes=new List<double>(),analysisTimes=new List<double>();public const double AnalysisCapHz=15.0;public double EffectiveCaptureHz{get;private set;} public double EffectiveAnalysisHz{get;private set;} public double LastCaptureMs{get;private set;} public double LastFrameAgeMs{get;private set;} public double LastProcessingMs{get;private set;} public double LastLatencyMs{get;private set;} public int MotionRate{get{return motionRate.Value==0?15:motionRate.Value==1?24:30;}} public double AutoZoomMaxValue{get{return autoZoomValue;}} 
  public AppForm():this(false){}
  public AppForm(bool autostart){
  autostartLaunch=autostart;InitServices();
@@ -278,8 +279,8 @@ public sealed partial class AppForm:Form {
  FormClosing+=(o,e)=>{closing=true;epoch++;timer.Stop();CleanupUpdates();if(socket!=null){socket.Dispose();socket=null;}};RefreshUI();}
  void RefreshUI(){if(closing)return;ShowStatus();RefreshDiagnostics();SyncTabStops();
  connect.Enabled=bind==null&&!busy;disconnect.Enabled=bind!=null||socket!=null;port.Enabled=pwd.Enabled=detail.Enabled=bind==null&&socket==null;bool capable=demoMode||(bind!=null&&bind.CanTrack);pane.SelectionEnabled=capable;pane.Cursor=capable?Cursors.Cross:Cursors.Default;start.Enabled=capable&&selecting&&!pane.Selection.IsEmpty;
- pause.Enabled=wide.Enabled=capable;restore.Enabled=bind!=null&&bind.CanTrack;pane.View=tr.View;if(demoMode)pane.HasWindow=true;pane.Degraded=tr.State=="DEGRADED";pane.Hold=tr.State=="HOLD";bool targetVisible=tr.State=="TRACKING"||tr.State=="DEGRADED"||tr.State=="HOLD";pane.Tracking=(targetVisible&&pane.Pic!=null)?Project(tr.Box,AnalysisSize(pane.Pic),pane.Pic.Size):Rectangle.Empty;pane.Invalidate();int pacing=tr.MotionPending&&!selecting?10:125;if(timer.Interval!=pacing)timer.Interval=pacing;}
- void Wipe(){pane.HasWindow=false;epoch++;selecting=false;tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.Value,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize,KeepSizeMaxZoom=AutoZoomMaxValue,TrackingMode=appSettings.TrackingMode};pane.Selection=Rectangle.Empty;pane.Tracking=Rectangle.Empty;pane.Degraded=false;pane.Hold=false;pane.SetImage(null);last=lastCaptureStarted=nextDetect=nextMotion=lastMotion=0;}
+ pause.Enabled=wide.Enabled=capable;restore.Enabled=bind!=null&&bind.CanTrack;pane.View=tr.View;if(demoMode)pane.HasWindow=true;pane.Degraded=tr.State=="DEGRADED";pane.Hold=tr.State=="HOLD";bool targetVisible=tr.State=="TRACKING"||tr.State=="DEGRADED"||tr.State=="HOLD";pane.Tracking=(targetVisible&&pane.Pic!=null)?Project(tr.Box,AnalysisSize(pane.Pic),pane.Pic.Size):Rectangle.Empty;pane.Invalidate();int pacing=tr.MotionPending&&!selecting?10:20;if(timer.Interval!=pacing)timer.Interval=pacing;UpdateCadenceLabel();}
+ void Wipe(){pane.HasWindow=false;epoch++;selecting=false;tr=new Controller{Zoom=zoom.Value/100.0,HoldSeconds=(double)hold.Value,Sensitivity=sensitivity.Value,ExternalMotion=true,KeepSubjectSize=appSettings.KeepSubjectSize,KeepSizeMaxZoom=AutoZoomMaxValue,TrackingMode=appSettings.TrackingMode};pane.Selection=Rectangle.Empty;pane.Tracking=Rectangle.Empty;pane.Degraded=false;pane.Hold=false;pane.SetImage(null);last=lastCaptureStarted=nextDetect=nextMotion=lastMotion=0;captureTimes.Clear();analysisTimes.Clear();EffectiveCaptureHz=EffectiveAnalysisHz=0;LastCaptureMs=LastFrameAgeMs=LastProcessingMs=LastLatencyMs=0;UpdateCadenceLabel();}
  void Detach(bool showDemo){Wipe();if(socket!=null){socket.Dispose();socket=null;}bind=null;camera.Text="Otomatis";demoMode=showDemo;external=showDemo?"Simulasi saja. Tarik kotak pada figur baju hijau.":"Terputus. Frame terakhir di OBS tidak diubah.";RefreshUI();}
  public void ExportDemo(string path){timer.Stop();ShowInTaskbar=false;Opacity=0;ClientSize=new Size(900,650);Show();PerformLayout();ArrangeStudio();int x=125,y=67;using(var b=Demo.Frame(x,y,true,230)){tr.Lock(new Pixels(b),new Rectangle(x,y,25,39));for(int i=0;i<16;i++){tr.Tick(new Pixels(b),.125);for(int j=0;j<4;j++)tr.AdvanceMotion(.03125);}pane.SetImage(new Bitmap(b));pane.DemoPose(pane.Pic,x,y,true,230);}external="Contoh sintetis: figur hijau dikunci. Bagian di dalam garis putih yang ditayangkan.";RefreshUI();shell.PerformLayout();using(var shot=new Bitmap(shell.Width,shell.Height)){shell.DrawToBitmap(shot,new Rectangle(0,0,shot.Width,shot.Height));shot.Save(path,System.Drawing.Imaging.ImageFormat.Png);}Hide();}
  Candidate Choose(System.Collections.Generic.List<Candidate> candidates){Candidate suggested=Binding.Obvious(candidates);
@@ -338,6 +339,12 @@ public sealed partial class AppForm:Form {
   double elapsed=lastMotion>0?Math.Max(.003,now-lastMotion):period;lastMotion=now;nextMotion=NextDeadline(nextMotion,now,period);
   bool moved=tr.AdvanceMotion(MotionStepDt(elapsed,period));if(moved&&bind!=null&&bind.NeedsWrite(tr.View)&&PermitMotion(g)){var active=bind;bool wrote=await active.Write(tr.View,()=>FreshForMotion(g),false);if(g==epoch){if(!wrote){tr.SeedView(active.CurrentView());nextDetect=0;nextMotion=lastMotion=0;}else nextMotion=Math.Max(nextMotion,clock.Elapsed.TotalSeconds+period*.48);} }
  }
+
+ void RecordCapture(double t){captureTimes.Add(t);TrimTimes(captureTimes,t);EffectiveCaptureHz=RateHz(captureTimes);}
+ void RecordAnalysis(double t){analysisTimes.Add(t);TrimTimes(analysisTimes,t);EffectiveAnalysisHz=RateHz(analysisTimes);}
+ static void TrimTimes(List<double> times,double now){int drop=0;while(drop<times.Count&&(now-times[drop]>3.0||times.Count-drop>120))drop++;if(drop>0)times.RemoveRange(0,drop);}
+ static double RateHz(List<double> times){if(times.Count<2)return 0;double span=times[times.Count-1]-times[0];return span>0.05?(times.Count-1)/span:0;}
+ void UpdateCadenceLabel(){if(optInfo==null||optInfo.IsDisposed)return;string txt=EffectiveAnalysisHz>0?"Analisis cap "+AnalysisCapHz.ToString("0",Inv)+" Hz · aktual "+EffectiveAnalysisHz.ToString("0.0",Inv)+" Hz · frame tetap":"Analisis cap "+AnalysisCapHz.ToString("0",Inv)+" Hz · frame tetap";if(optInfo.Text!=txt){optInfo.Text=txt;optInfo.Invalidate();}}
  async Task UpdateFrame(){if(closing||busy||selecting||(!demoMode&&bind==null))return;double first=clock.Elapsed.TotalSeconds;bool detectDue=nextDetect<=first;
   if(!detectDue&&(!tr.MotionPending||nextMotion>first||lastCaptureStarted<=0||first-lastCaptureStarted>.45))return;busy=true;int g=epoch;Bitmap b=null;
   try{
@@ -345,10 +352,11 @@ public sealed partial class AppForm:Form {
    if(tr.MotionPending&&lastCaptureStarted>0&&first-lastCaptureStarted<=.32)await MoveFrame(g,first);
    if(closing||g!=epoch)return;double start=clock.Elapsed.TotalSeconds;
    if(nextDetect<=start){
-    nextDetect=NextDeadline(nextDetect,start,.125);lastCaptureStarted=start;
+    nextDetect=NextDeadline(nextDetect,start,1.0/AnalysisCapHz);lastCaptureStarted=start;double capStart=clock.Elapsed.TotalSeconds;
     if(demoMode){tick++;int n=tick%300;int x=(int)(135+88*Math.Sin(tick*.026));int y=(int)(61+8*Math.Sin(tick*.017));b=Demo.Frame(x,y,n<235||n>249,290-(tick*2%285));pane.DemoPose(b,x,y,n<235||n>249,290-(tick*2%285));}else{b=await bind.Frame();}
-    if(closing||g!=epoch)return;double now=clock.Elapsed.TotalSeconds,dt=last>0?Math.Max(.001,now-last):.125;last=now;bool old=tr.MotionPending;
-    if(tr.Armed){if(dt>1.6){tr.Pause();external="Preview tersendat. Frame ditahan; pilih ulang.";}else{tr.Tick(Analyze(b),dt);}}
+    if(closing||g!=epoch)return;double captured=clock.Elapsed.TotalSeconds;LastCaptureMs=(captured-capStart)*1000.0;RecordCapture(captured);
+    double now=clock.Elapsed.TotalSeconds,dt=last>0?Math.Max(.001,now-last):.125;last=now;bool old=tr.MotionPending;
+    if(tr.Armed){if(dt>1.6){tr.Pause();external="Preview tersendat. Frame ditahan; pilih ulang.";}else{double procStart=clock.Elapsed.TotalSeconds;LastFrameAgeMs=Math.Max(0,(procStart-captured)*1000.0);tr.Tick(Analyze(b),dt);double procEnd=clock.Elapsed.TotalSeconds;LastProcessingMs=(procEnd-procStart)*1000.0;LastLatencyMs=(procEnd-capStart)*1000.0;RecordAnalysis(procEnd);}}
     pane.SetImage(b);b=null;if(!old&&tr.MotionPending){nextMotion=now;lastMotion=0;}
    }
    if(closing||g!=epoch)return;double after=clock.Elapsed.TotalSeconds;if(tr.MotionPending)await MoveFrame(g,after);else{nextMotion=lastMotion=0;}

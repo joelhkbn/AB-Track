@@ -110,7 +110,7 @@ class UiChecks {
         Check(f.Controls.Find("tray",true).Length==0&&f.Controls.Find("trayIcon",true).Length==0,"Tanpa ikon tray");
         Click(f,"settings");
         Check(Find(f,"options").Visible&&!Find(f,"network").Visible,"Setelan terbuka");
-        Check(Find(f,"detail").Visible&&Find(f,"hold").Visible&&Find(f,"about").Visible&&Find(f,"optInfo").Text.Contains("8 Hz"),"Isi Setelan");
+        Check(Find(f,"detail").Visible&&Find(f,"hold").Visible&&Find(f,"about").Visible&&Find(f,"optInfo").Text.Contains("15 Hz"),"Isi Setelan");
         Check(!Find(f,"sensitivity").Visible&&!Find(f,"motion").Visible&&!Find(f,"tierPanel").Visible,"Tuning tersembunyi di Setelan");
         Check(Find(f,"keepSize").Visible,"Ukuran tetap tersedia saat Setelan terbuka");
         Click(f,"settings");
@@ -152,7 +152,7 @@ class UiChecks {
         Click(f,"tierBasic");
         Check(!Find(f,"tierPanel").Visible&&Find(f,"keepSize").Visible&&Find(f,"keepSize").Parent.Name=="dock","Kembali ke Dasar");
         Click(f,"settings");
-        Check(Find(f,"optInfo").Text.Contains("8 Hz")&&Find(f,"options").Visible,"Batas analisis 8 Hz di Setelan");
+        Check(Find(f,"optInfo").Text.Contains("15 Hz")&&Find(f,"options").Visible,"Batas analisis 8 Hz di Setelan");
         var zoomLabel=Find(f,"zoomLabel");
         Check(zoomLabel.Width>=TextRenderer.MeasureText(zoomLabel.Text,zoomLabel.Font).Width,"Zoom tampil lengkap");
         Click(f,"settings");

@@ -32,14 +32,14 @@ public class Controller {
  public double AlternateScore,AnchorColor,AnchorParts;public int PartsAgreed;public double HoldSeconds=2.4;public int Sensitivity=1; // 0 strict, 1 balanced, 2 tolerant; independent of re-identification thresholds
  public bool KeepSubjectSize=true;public double KeepSizeMaxZoom=2.0;double sizeRefH,sizeRatio=1,sizeBand=1,sizeZoom=1.5;
  public string TrackingMode="sermon";
- Rectangle wlLastGood;double wlLastVx,wlLastVy;bool wlHoldActive;double wlHoldElapsed;double wlShirtU,wlShirtV,wlHeadU,wlHeadV;bool wlMotionOk;double wlMotionDx,wlMotionDy,wlMotionConf;double[] wlMotionRef=new double[96],wlMotionRefU=new double[96],wlMotionRefV=new double[96];Rectangle wlMotionBox;bool wlMotionValid;double wlMotionSad,wlTrySad,wlTryZero;int wlTryDx,wlTryDy;bool wlTryOk;bool wlBlobReady;int wlAnchorBot,wlAnchorW,wlLockY,wlSoloCount;double wlAnchorC,wlKalX,wlKalV,wlKalP00,wlKalP01,wlKalP11,wlColorTol=16.0,wlShirtL=110,wlShirtAng=-1;int wlRecoverCount,wlRecoverW,wlRecoverBot,wlLowSusRun;double wlRecoverC;string wlDebug="";public string DebugWl{get{return wlDebug;}}
+ Rectangle wlLastGood;double wlLastVx,wlLastVy;bool wlHoldActive;double wlHoldElapsed;double wlShirtU,wlShirtV,wlHeadU,wlHeadV;bool wlMotionOk;double wlMotionDx,wlMotionDy,wlMotionConf;double[] wlMotionRef=new double[96],wlMotionRefU=new double[96],wlMotionRefV=new double[96];Rectangle wlMotionBox;bool wlMotionValid;double wlMotionSad,wlTrySad,wlTryZero;int wlTryDx,wlTryDy;bool wlTryOk;bool wlBlobReady;int wlAnchorBot,wlAnchorW,wlLockY;double wlSoloT;double wlAnchorC,wlKalX,wlKalV,wlKalP00,wlKalP01,wlKalP11,wlColorTol=16.0,wlShirtL=110,wlShirtAng=-1;int wlRecoverCount,wlRecoverW,wlRecoverBot,wlLowSusRun;double wlRecoverC;string wlDebug="";public string DebugWl{get{return wlDebug;}}
  bool Worship{get{return String.Equals(TrackingMode,"worship",StringComparison.OrdinalIgnoreCase);}}
  internal bool RequiresSelection {get{return ambiguityHold && (State=="HOLD" || State=="LOST");}}
- internal bool Confirming {get{return relockCount==1 && (State=="HOLD" || State=="LOST");}}
+ internal bool Confirming {get{return (relockCount==1||(relockCount>=2&&relockElapsed<.125)) && (State=="HOLD" || State=="LOST");}}
  public bool Armed{get{return State=="TRACKING"||State=="DEGRADED"||State=="HOLD"||State=="LOST";}}
  const int NX=10,NY=12,N=NX*NY;
  static readonly int[] Weight=GridWeights();static readonly int Total=SumWeights();
- int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan,partialEvidence;Rectangle lastTrackBox;double[] stepHistX=new double[4],stepHistY=new double[4];int stepHistI;double recentStepX,recentStepY;int strongRun,everStrong,lastWeakMask;double lastWeakTop;int stable;bool ambiguityHold;Rectangle relockBox;int relockCount;bool relockVisible;Template anchor,adapt;double[] partA=new double[40],partF=new double[40],partTmp=new double[40];bool[] fg=new bool[N];
+ int w,h,origW,origH; double lost,vx,vy,priorQuality,priorColor,weakSpan,partialEvidence;Rectangle lastTrackBox;double[] stepHistX=new double[4],stepHistY=new double[4];int stepHistI;double recentStepX,recentStepY;double strongRun,everStrong,stable,relockElapsed,wlRecoverElapsed;int lastWeakMask;double lastWeakTop;bool ambiguityHold;Rectangle relockBox;int relockCount;bool relockVisible;Template anchor,adapt;double[] partA=new double[40],partF=new double[40],partTmp=new double[40];bool[] fg=new bool[N];
  double[] motionRef=new double[24];Rectangle motionBox;bool motionValid;
  public bool Emit{get;private set;}
  static int[] GridWeights(){var v=new int[N];for(int y=0;y<NY;y++)for(int x=0;x<NX;x++)v[y*NX+x]=(x==0||x==NX-1?1:2)*(y==NY-1?1:2);return v;}
@@ -345,7 +345,7 @@ public class Controller {
   r=Rectangle.Intersect(new Rectangle(0,0,f.W,f.H),r);
   if(r.Width<16||r.Height<20||r.Width>f.W*.58||r.Height>f.H*.92)throw new Exception("Kotak terlalu kecil atau besar. Pilih kepala dan dada satu orang saja.");
   var a=new Template();a.Read(f,r,1);if(a.Std<8.5)throw new Exception("Kotaknya terlalu polos. Sertakan kepala dan detail baju.");
-  anchor=a;BuildForegroundMask(f,r);adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lastTrackBox=r;stepHistI=0;for(int si=0;si<4;si++){stepHistX[si]=0;stepHistY[si]=0;}recentStepX=recentStepY=0;lost=0;relockCount=0;relockBox=Rectangle.Empty;ambiguityHold=false;priorQuality=priorColor=1;weakSpan=0;partialEvidence=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;AlternateScore=0;AnchorColor=0;stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;sizeRefH=r.Height;sizeRatio=1;sizeBand=1;sizeZoom=Clamp(Zoom,1.1,2.0);motionValid=false;wlLastGood=r;wlLastVx=wlLastVy=0;wlHoldActive=false;wlHoldElapsed=0;wlShirtU=AnchorMedian(anchor.U,4,11,3,6);wlShirtV=AnchorMedian(anchor.V,4,11,3,6);wlHeadU=AnchorMedian(anchor.U,0,3,3,6);wlHeadV=AnchorMedian(anchor.V,0,3,3,6);wlMotionOk=false;wlMotionDx=wlMotionDy=wlMotionConf=0;wlMotionValid=false;wlBlobReady=false;wlRecoverCount=0;wlLowSusRun=0;partialEvidence=0;wlKalX=Box.X+Box.Width*.5;wlKalV=0;wlKalP00=4;wlKalP01=0;wlKalP11=100;if(Worship){LearnWlShirtColor(f,r);CaptureWlMotion(f,Box);InitWlBlob(f);}wlDebug=String.Format(CultureInfo.InvariantCulture,"anchor shirtUV={0:F0},{1:F0} headUV={2:F0},{3:F0} blob={4} bot={5} w={6}",wlShirtU,wlShirtV,wlHeadU,wlHeadV,wlBlobReady?1:0,wlAnchorBot,wlAnchorW);Emit=true;FrameTarget(0,false,0);
+  anchor=a;BuildForegroundMask(f,r);adapt=new Template();adapt.Read(f,r,1);w=f.W;h=f.H;origW=r.Width;origH=r.Height;cachedW=cachedH=0;vx=vy=0;Box=r;lastTrackBox=r;stepHistI=0;for(int si=0;si<4;si++){stepHistX[si]=0;stepHistY[si]=0;}recentStepX=recentStepY=0;lost=0;relockCount=0;relockElapsed=0;wlRecoverElapsed=0;wlSoloT=0;relockBox=Rectangle.Empty;ambiguityHold=false;priorQuality=priorColor=1;weakSpan=0;partialEvidence=0;lastWeakMask=0;lastWeakTop=0;strongRun=everStrong=0;PartsAgreed=0;AnchorParts=0;AlternateScore=0;AnchorColor=0;stable=0;State="TRACKING";Goal=View;panVX=panVY=zoomV=0;Info="Target terkunci.";Score=1;sizeRefH=r.Height;sizeRatio=1;sizeBand=1;sizeZoom=Clamp(Zoom,1.1,2.0);motionValid=false;wlLastGood=r;wlLastVx=wlLastVy=0;wlHoldActive=false;wlHoldElapsed=0;wlShirtU=AnchorMedian(anchor.U,4,11,3,6);wlShirtV=AnchorMedian(anchor.V,4,11,3,6);wlHeadU=AnchorMedian(anchor.U,0,3,3,6);wlHeadV=AnchorMedian(anchor.V,0,3,3,6);wlMotionOk=false;wlMotionDx=wlMotionDy=wlMotionConf=0;wlMotionValid=false;wlBlobReady=false;wlRecoverCount=0;wlLowSusRun=0;partialEvidence=0;wlKalX=Box.X+Box.Width*.5;wlKalV=0;wlKalP00=4;wlKalP01=0;wlKalP11=100;if(Worship){LearnWlShirtColor(f,r);CaptureWlMotion(f,Box);InitWlBlob(f);}wlDebug=String.Format(CultureInfo.InvariantCulture,"anchor shirtUV={0:F0},{1:F0} headUV={2:F0},{3:F0} blob={4} bot={5} w={6}",wlShirtU,wlShirtV,wlHeadU,wlHeadV,wlBlobReady?1:0,wlAnchorBot,wlAnchorW);Emit=true;FrameTarget(0,false,0);
  }
  public void Pause(){State="PAUSED";StopMotion();Info="Gerakan otomatis mati.";motionValid=false;wlHoldActive=false;Emit=false;}
  public void Wide(){View=Goal=Window.Wide;panVX=panVY=zoomV=0;Box=Rectangle.Empty;sizeRefH=0;sizeRatio=1;sizeBand=1;sizeZoom=Clamp(Zoom,1.1,2.0);State="PAUSED";Info="Frame lebar. Pilih orang untuk mulai lagi.";motionValid=false;wlHoldActive=false;Emit=true;}
@@ -534,16 +534,16 @@ public class Controller {
  }
  bool TryReidentify(Pixels f,double dt) {
     var re=Reidentify(f);
-    if(!re.Valid){relockCount=0;relockVisible=false;return false;}
+    if(!re.Valid){relockCount=0;relockElapsed=0;relockVisible=false;return false;}
     bool sameSize=relockCount>0&&Math.Abs(re.R.Width-relockBox.Width)<=4&&Math.Abs(re.R.Height-relockBox.Height)<=4;
     double dx=re.R.X+re.R.Width*.5-relockBox.X-relockBox.Width*.5;
     double dy=re.R.Y+re.R.Height*.5-relockBox.Y-relockBox.Height*.5;
     double maxStep=Math.Max(12,Math.Max(relockBox.Width,re.R.Width)*(relockVisible?1.15:.80));
     bool movingConsistent=sameSize&&Math.Abs(dx)<=maxStep&&Math.Abs(dy)<=maxStep*.75;
-    if(movingConsistent)relockCount++;
-    else{relockBox=re.R;relockCount=1;}
-    if(relockCount<2)return false;
-    Box=re.R;vx=vy=0;lost=0;ambiguityHold=false;stable=0;strongRun=0;relockCount=0;relockVisible=false;relockBox=Rectangle.Empty;
+    if(movingConsistent){relockCount++;relockElapsed+=dt;}
+    else{relockBox=re.R;relockCount=1;relockElapsed=0;}
+    if(relockCount<2||relockElapsed<.125)return false;
+    Box=re.R;vx=vy=0;lost=0;ambiguityHold=false;stable=0;strongRun=0;relockCount=0;relockElapsed=0;relockVisible=false;relockBox=Rectangle.Empty;
     priorQuality=re.Quality;priorColor=re.C;weakSpan=0;partialEvidence=0;lastWeakMask=0;lastWeakTop=0;RelockReason="";
     State="TRACKING";Info="Target yang sama muncul lagi.";
     CaptureTorsoMotion(f,Box);
@@ -552,7 +552,7 @@ public class Controller {
  }
  Match FollowTurn(Pixels f,double dt,Match best,Match alt) {
     Match none=new Match();
-    if(State!="TRACKING" || everStrong<3 || ambiguityHold)return none;
+    if(State!="TRACKING" || everStrong<.375 || ambiguityHold)return none;
     double px=Box.X+Box.Width*.5+Clamp(vx*Math.Min(.24,dt),-18,18);
     double py=Box.Y+Box.Height*.5+Clamp(vy*Math.Min(.24,dt),-12,12);
     int rh=Box.Height;
@@ -632,7 +632,7 @@ public class Controller {
  // Search locally around the projected narrow profile for a full-width body replacing it.
  Match FindWideReplacement(Pixels f,double dt) {
     Match none=new Match();
-    if((State!="TRACKING"&&State!="DEGRADED")||everStrong<3||ambiguityHold)return none;
+    if((State!="TRACKING"&&State!="DEGRADED")||everStrong<.375||ambiguityHold)return none;
     int front=(int)Math.Round(origW*Box.Height/(double)origH);
     if(front<Box.Width*1.45)return none;
     double px=Box.X+Box.Width*.5+Clamp(vx*Math.Min(.24,dt),-18,18);
@@ -675,7 +675,7 @@ public class Controller {
  }
  Match FindContinuity(Pixels f,double dt) {
     Match none=new Match();
-    if((State!="TRACKING"&&State!="DEGRADED")||everStrong<3||ambiguityHold)return none;
+    if((State!="TRACKING"&&State!="DEGRADED")||everStrong<.375||ambiguityHold)return none;
     double px=Box.X+Box.Width*.5+Clamp(vx*Math.Min(.24,dt),-18,18);
     double py=Box.Y+Box.Height*.5+Clamp(vy*Math.Min(.24,dt),-12,12);
     int front=(int)Math.Round(origW*Box.Height/(double)origH);
@@ -836,7 +836,7 @@ public class Controller {
   wlShirtU=su2[su2.Count/2];wlShirtV=sv2[sv2.Count/2];wlShirtL=sl2[sl2.Count/2];
  }
  void InitWlBlob(Pixels f){
-  wlBlobReady=false;wlRecoverCount=0;wlSoloCount=0;wlLockY=Box.Y;
+  wlBlobReady=false;wlRecoverCount=0;wlRecoverElapsed=0;wlSoloT=0;wlLockY=Box.Y;
   wlColorTol=16.0;var all=WlScanBlobs(f);wlColorTol=16.0;if(all.Count==0)return;
   double cx=Box.X+Box.Width*.5;WlBlob best=null;double bd=1e9;
   foreach(var b in all){double d=Math.Abs(b.C-cx);if(d<bd){bd=d;best=b;}}
@@ -920,8 +920,8 @@ public class Controller {
      wlLowSusRun=1;
      double cx=predX;SetWlBlobBox(cx);double dx=cx-lastCx;vx=wlKalV;
      priorQuality=.65;priorColor=.9;State="DEGRADED";Info="Cocok rendah; bagian tubuh dan arah gerak masih cocok.";Score=.65;stable=0;strongRun=0;
-     wlLastGood=Box;wlLastVx=vx;wlLastVy=vy;lost=0;ambiguityHold=false;wlHoldActive=false;wlHoldElapsed=0;relockCount=0;relockVisible=false;relockBox=Rectangle.Empty;weakSpan=0;lastWeakMask=0;lastWeakTop=0;
-     AlternateScore=blobs.Count>1?blobs[1].C:0;AnchorParts=0;PartsAgreed=1;wlSoloCount=0;partialEvidence=0;
+     wlLastGood=Box;wlLastVx=vx;wlLastVy=vy;lost=0;ambiguityHold=false;wlHoldActive=false;wlHoldElapsed=0;relockCount=0;relockElapsed=0;relockVisible=false;relockBox=Rectangle.Empty;weakSpan=0;lastWeakMask=0;lastWeakTop=0;
+     AlternateScore=blobs.Count>1?blobs[1].C:0;AnchorParts=0;PartsAgreed=1;wlSoloT=0;partialEvidence=0;
      wlDebug=String.Format(CultureInfo.InvariantCulture,"blob OCC fg={0} c={1:F1} w={2} bot={3} pred={4:F1} kalv={5:F1} list={6}",blobs.Count,chosen.C,chosen.W,chosen.MaxBot,predX,wlKalV,WlBlobList(blobs));
      CaptureWlMotion(f,Box);FrameTarget(dt,true,dx);return;
     }
@@ -940,23 +940,23 @@ public class Controller {
    bool partialRecovered=partialBody&&partialEvidence>=1.25;
    bool strong=depthOk&&!mergedShallow&&!partialBody&&headOk&&chosen.W>=Math.Max(4,.35*wlAnchorW)&&chosen.W<=1.7*origW;
    priorQuality=(strong||partialRecovered)?.9:((partialBody||!headOk)?.65:.7);priorColor=.9;
-   if(strong||partialRecovered){State="TRACKING";Info=partialRecovered?"Mengikuti target pilihan; tubuh bawah terhalang, identitas atas terkonfirmasi.":"Mengikuti target pilihan.";Score=strong?.9:.84;stable++;strongRun++;}
+   if(strong||partialRecovered){State="TRACKING";Info=partialRecovered?"Mengikuti target pilihan; tubuh bawah terhalang, identitas atas terkonfirmasi.":"Mengikuti target pilihan.";Score=strong?.9:.84;stable+=dt;strongRun+=dt;}
    else{State="DEGRADED";Info="Cocok rendah; bagian tubuh dan arah gerak masih cocok.";Score=priorQuality;stable=0;strongRun=0;}
    if(blobs.Count==1&&!mergedShallow&&!partialBody){
-    wlSoloCount++;
+    wlSoloT+=dt;
     int db=chosen.MaxBot-wlAnchorBot,dw=chosen.W-wlAnchorW;
-    if(wlSoloCount>=4){
+    if(wlSoloT>=.5){
      bool downScale=db<0&&dw<=0&&(-db)>=(-dw);
      if(db>0)wlAnchorBot+=(db+1)/2;else if(db<0&&downScale)wlAnchorBot+=(db-1)/2;
      if(dw>0)wlAnchorW+=(dw+1)/2;
     }
-   }else wlSoloCount=0;
-   wlLastGood=Box;wlLastVx=vx;wlLastVy=vy;lost=0;ambiguityHold=false;wlHoldActive=false;wlHoldElapsed=0;relockCount=0;relockVisible=false;relockBox=Rectangle.Empty;weakSpan=0;lastWeakMask=0;lastWeakTop=0;wlLowSusRun=0;
+   }else wlSoloT=0;
+   wlLastGood=Box;wlLastVx=vx;wlLastVy=vy;lost=0;ambiguityHold=false;wlHoldActive=false;wlHoldElapsed=0;relockCount=0;relockElapsed=0;relockVisible=false;relockBox=Rectangle.Empty;weakSpan=0;lastWeakMask=0;lastWeakTop=0;wlLowSusRun=0;
    AlternateScore=blobs.Count>1?blobs[1].C:0;AnchorParts=depthOk?1:0;PartsAgreed=1;
    wlDebug=String.Format(CultureInfo.InvariantCulture,"blob fg={0} c={1:F1} w={2} bot={3} kal={4:F1},{5:F1} aBot={6} aW={7} uv={8:F0},{9:F0} ref={10:F0},{11:F0} pe={12:F2} tS={13:F2} tH={14:F2} list={15}",blobs.Count,chosen.C,chosen.W,chosen.MaxBot,wlKalX,wlKalV,wlAnchorBot,wlAnchorW,chosen.MedU,chosen.MedV,wlShirtU,wlShirtV,partialEvidence,tShirt,tHead,WlBlobList(blobs));
    CaptureWlMotion(f,Box);FrameTarget(dt,!strong,dx);return;
   }
-  wlSoloCount=0;
+  wlSoloT=0;
   wlDebug=String.Format(CultureInfo.InvariantCulture,"blob HOLD fg={0} why={1} pred={2:F1} kalv={3:F1} aBot={4} ref={5:F0},{6:F0} list={7}",blobs.Count,why,predX,wlKalV,wlAnchorBot,wlShirtU,wlShirtV,WlBlobList(blobs));
   WlHold(dt,amb);
  }
@@ -966,7 +966,7 @@ public class Controller {
   return sb.ToString();
  }
  void WlBlobRecover(Pixels f,double dt,double seconds){
-  wlSoloCount=0;
+  wlSoloT=0;
   WlKalPredict(dt);wlKalX=Clamp(wlKalX,0,w);
   var blobs=WlForegroundBlobs(f);
   string blobList=WlBlobList(blobs);
@@ -974,7 +974,7 @@ public class Controller {
   var good=new List<WlBlob>();
   foreach(var b in blobs)if(b.MaxBot<=wlAnchorBot+2.5&&b.MaxBot>=wlAnchorBot-Math.Max(4.0,.10*origH)&&b.W<=1.8*origW)good.Add(b);
   bool amb=false,separated=false;WlBlob chosen=null;
-  if(wide){wlRecoverCount=0;amb=true;}
+  if(wide){wlRecoverCount=0;wlRecoverElapsed=0;amb=true;}
   else if(good.Count>0){
    double recNear=Math.Max(55,2.5*origW),recDenom=Math.Max(6,.25*origH);
    Func<WlBlob,double> recScore=delegate(WlBlob b){
@@ -988,7 +988,7 @@ public class Controller {
    if(good.Count>1){
     var r=good[1];
     double sep=Math.Abs(chosen.C-r.C),d0=Math.Abs(chosen.C-wlKalX),d1=Math.Abs(r.C-wlKalX),scoreDiff=recScore(r)-recScore(chosen);
-    if(d0>recNear||sep<Math.Max(30,1.5*origW)||(d1<=recNear&&scoreDiff<.2)){wlRecoverCount=0;amb=true;chosen=null;}
+    if(d0>recNear||sep<Math.Max(30,1.5*origW)||(d1<=recNear&&scoreDiff<.2)){wlRecoverCount=0;wlRecoverElapsed=0;amb=true;chosen=null;}
    }
    if(chosen!=null){
     if(blobs.Count>1){
@@ -1004,25 +1004,25 @@ public class Controller {
     double elapsed=Math.Max(dt,wlHoldElapsed+dt);
     double vMiss=Clamp((chosen.C-(Box.X+Box.Width*.5))/elapsed,-340,340);
     vObs=consistent?Clamp((chosen.C-wlRecoverC)/dt,-340,340):vMiss;
-    if(consistent)wlRecoverCount++;else wlRecoverCount=1;
+    if(consistent){wlRecoverCount++;wlRecoverElapsed+=dt;}else{wlRecoverCount=1;wlRecoverElapsed=0;}
     wlRecoverW=chosen.W;wlRecoverBot=chosen.MaxBot;wlRecoverC=chosen.C;
-    if(separated)wlRecoverCount=Math.Max(wlRecoverCount,2);
-    if(wlRecoverCount>=2){
+    if(separated){wlRecoverCount=Math.Max(wlRecoverCount,2);wlRecoverElapsed=Math.Max(wlRecoverElapsed,.125);}
+    if(wlRecoverCount>=2&&wlRecoverElapsed>=.125){
      wlKalX=chosen.C-.02*vObs;wlKalV=vObs;wlKalP00=9;wlKalP01=0;wlKalP11=400;
      WlKalUpdate(chosen.C,dt);
      double lastCx=Box.X+Box.Width*.5;
      SetWlBlobBox(wlKalX);
      bool strong=chosen.W>=Math.Max(4,.35*wlAnchorW);
      State=strong?"TRACKING":"DEGRADED";Info="Target yang sama muncul lagi.";Score=strong?.9:.7;priorQuality=Score;priorColor=.9;vx=wlKalV;
-     lost=0;ambiguityHold=false;wlHoldActive=false;wlHoldElapsed=0;relockCount=0;relockVisible=false;relockBox=Rectangle.Empty;weakSpan=0;lastWeakMask=0;lastWeakTop=0;
-     wlLastGood=Box;wlLastVx=vx;wlLastVy=vy;wlRecoverCount=0;wlSoloCount=0;wlLowSusRun=0;partialEvidence=0;
+     lost=0;ambiguityHold=false;wlHoldActive=false;wlHoldElapsed=0;relockCount=0;relockElapsed=0;relockVisible=false;relockBox=Rectangle.Empty;weakSpan=0;lastWeakMask=0;lastWeakTop=0;
+     wlLastGood=Box;wlLastVx=vx;wlLastVy=vy;wlRecoverCount=0;wlRecoverElapsed=0;wlSoloT=0;wlLowSusRun=0;partialEvidence=0;
      wlDebug=String.Format(CultureInfo.InvariantCulture,"blob RELOCK c={0:F1} w={1} bot={2} sep={3} kal={4:F1},{5:F1} uv={6:F0},{7:F0} ref={8:F0},{9:F0} ang={10:F2}/{11:F2} df={12:F2} list={13}",chosen.C,chosen.W,chosen.MaxBot,separated?1:0,wlKalX,wlKalV,chosen.MedU,chosen.MedV,wlShirtU,wlShirtV,chosen.Ang,wlShirtAng,chosen.DeepFrac,blobList);
      CaptureWlMotion(f,Box);FrameTarget(dt,false,wlKalX-lastCx);return;
     }
     wlDebug=String.Format(CultureInfo.InvariantCulture,"blob CONF c={0:F1} w={1} bot={2} n={3} sep={4} list={5}",chosen.C,chosen.W,chosen.MaxBot,wlRecoverCount,separated?1:0,blobList);
     WlHold(dt,false);Info="Target terlihat (1/2). Menunggu konfirmasi. · "+wlDebug;return;
    }
-  }else{wlRecoverCount=0;amb=blobs.Count>0;}
+  }else{wlRecoverCount=0;wlRecoverElapsed=0;amb=blobs.Count>0;}
   wlDebug=String.Format(CultureInfo.InvariantCulture,"blob HOLD fg={0} good={1} amb={2} aBot={3} list={4}",blobs.Count,good.Count,amb?1:0,wlAnchorBot,blobList);
   WlHold(dt,amb);
   if(!String.IsNullOrEmpty(wlDebug))Info=Info+" · "+wlDebug;
@@ -1230,16 +1230,16 @@ public class Controller {
    double dx=best.R.X+best.R.Width*.5-relockBox.X-relockBox.Width*.5,dy=best.R.Y+best.R.Height*.5-relockBox.Y-relockBox.Height*.5;
    double maxStep=Math.Max(12,Math.Max(relockBox.Width,best.R.Width)*.90);
    bool consistent=same&&Math.Abs(dx)<=maxStep&&Math.Abs(dy)<=maxStep*.75;
-   if(consistent)relockCount++;else{relockBox=best.R;relockCount=1;}
+   if(consistent){relockCount++;relockElapsed+=dt;}else{relockBox=best.R;relockCount=1;relockElapsed=0;}
    relockVisible=true;Score=best.Q;AnchorColor=best.C;AnchorParts=best.TopTwo;PartsAgreed=best.Strong;
-   if(relockCount>=2){
-    Box=best.R;lost=0;ambiguityHold=false;stable=0;strongRun=0;relockCount=0;relockVisible=false;relockBox=Rectangle.Empty;wlHoldActive=false;wlHoldElapsed=0;weakSpan=0;lastWeakMask=0;lastWeakTop=0;RelockReason="";
+   if(relockCount>=2&&relockElapsed>=.125){
+    Box=best.R;lost=0;ambiguityHold=false;stable=0;strongRun=0;relockCount=0;relockElapsed=0;relockVisible=false;relockBox=Rectangle.Empty;wlHoldActive=false;wlHoldElapsed=0;weakSpan=0;lastWeakMask=0;lastWeakTop=0;RelockReason="";
     priorQuality=best.Q;priorColor=best.C;State=WlStrong(best)?"TRACKING":"DEGRADED";Info="Target yang sama muncul lagi.";
     CaptureWlMotion(f,Box);FrameTarget(dt,State=="DEGRADED",0);return;
    }
    WlHold(dt,false);Info="Target terlihat (1/2). Menunggu konfirmasi.";return;
   }
-  relockCount=0;relockVisible=false;relockBox=Rectangle.Empty;
+  relockCount=0;relockElapsed=0;relockVisible=false;relockBox=Rectangle.Empty;
   WlHold(dt,false);
   if(!String.IsNullOrEmpty(wlDebug))Info=Info+" · "+wlDebug;
  }
@@ -1277,9 +1277,9 @@ public class Controller {
   Box=best.R;wlLastGood=Box;wlLastVx=vx;wlLastVy=vy;
   priorQuality=.82*priorQuality+.18*best.Q;priorColor=.82*priorColor+.18*best.C;
   bool strong=WlStrong(best);
-  if(strong){stable++;strongRun++;weakSpan=0;lastWeakMask=0;lastWeakTop=0;State="TRACKING";Info="Mengikuti target pilihan.";}
+  if(strong){stable+=dt;strongRun+=dt;weakSpan=0;lastWeakMask=0;lastWeakTop=0;State="TRACKING";Info="Mengikuti target pilihan.";}
   else{stable=0;strongRun=0;weakSpan+=dt;State="DEGRADED";Info="Cocok rendah; bagian tubuh dan arah gerak masih cocok.";}
-  lost=0;relockCount=0;relockVisible=false;relockBox=Rectangle.Empty;ambiguityHold=false;wlHoldActive=false;wlHoldElapsed=0;
+  lost=0;relockCount=0;relockElapsed=0;relockVisible=false;relockBox=Rectangle.Empty;ambiguityHold=false;wlHoldActive=false;wlHoldElapsed=0;
   Score=best.Q;AnchorColor=best.C;AlternateScore=peaks.Count>1?peaks[1].Score:0;PartsAgreed=best.Strong;AnchorParts=best.TopTwo;
   CaptureWlMotion(f,Box);
   FrameTarget(dt,!strong,dx);
@@ -1322,7 +1322,7 @@ public class Controller {
   bool ambiguous=best.Valid&&alt.Valid&&alt.Quality>=best.Quality-.028&&alt.A>=best.A-.045&&alt.Quality>.69;
   // Two similar targets means two real people, not a person next to a pulpit or background blob.
   if(ambiguous){var bp=Parts(f,best.R);var ap=Parts(f,alt.R);ambiguous=bp.Reliable&&ap.Reliable;}
-  if(ambiguous&&anchored&&(everStrong>=3||best.Quality<.985||alt.Quality<best.Quality-.005||best.A<.97||alt.A<.97)){
+  if(ambiguous&&anchored&&(everStrong>=.375||best.Quality<.985||alt.Quality<best.Quality-.005||best.A<.97||alt.A<.97)){
    bool peer=Math.Abs(alt.R.Y-best.R.Y)<=Math.Max(3,best.R.Height*.10)&&Math.Abs(alt.R.Height-best.R.Height)<=best.R.Height*.18&&alt.C>=best.C-.10;
    if(peer){ambiguous=false;}
   }
@@ -1359,7 +1359,7 @@ public class Controller {
    continuityVisible=CoreVisible(f,best.R)||(best.R.Width*origH<best.R.Height*origW*.85)||upper;
   }
   bool cvOverride=continuityVisible && (recentStepX>2.5||recentStepY>2.5||localAnchor);
-  bool abrupt=!stationary && (!localMatch||!consistentWalk) && State=="TRACKING"&&everStrong>=6&&priorQuality>.91&&best.Valid&&best.Quality<priorQuality-.105&&best.C<priorColor-.037;
+  bool abrupt=!stationary && (!localMatch||!consistentWalk) && State=="TRACKING"&&everStrong>=.75&&priorQuality>.91&&best.Valid&&best.Quality<priorQuality-.105&&best.C<priorColor-.037;
   bool good=false;
   if(best.Valid){
    if(!localMatch){
@@ -1372,13 +1372,13 @@ public class Controller {
   bool reconfirm=State=="DEGRADED"&&good&&(best.C<priorColor-.075||best.A<priorQuality-.095);if(reconfirm)good=false;
   bool weak=false;PartMatch part=new PartMatch();
   // Low whole-box confidence alone is not enough to take control. Two immutable local anchors, motion and uniqueness must agree.
-  if(!ambiguous&&(!good||abrupt)&&continuing&&everStrong>=3&&!ambiguityHold&&weakSpan<Clamp(HoldSeconds+.65,1.4,10.0)){
+  if(!ambiguous&&(!good||abrupt)&&continuing&&everStrong>=.375&&!ambiguityHold&&weakSpan<Clamp(HoldSeconds+.65,1.4,10.0)){
    var partial=FindPartial(f,best,alt,dt,out part);
    if(partial.Valid){bool maskedPart=(part.Head<.66||part.Middle<.66||part.Lower<.66);
     if((!abrupt&&!reconfirm)||maskedPart&&part.TopTwo>=.85&&part.Strong>=2){best=partial;weak=true;good=false;Score=best.Quality;AnchorColor=best.C;PartsAgreed=part.Strong;AnchorParts=part.TopTwo;}}
   }
   // Torso anchor bridge: head bow, hand/mic, pointing arm, and bounded occlusion must not drop a valid locked body.
-  if(!weak&&!ambiguous&&continuing&&everStrong>=3&&!ambiguityHold&&(!good||abrupt||reconfirm||jumpHold)){
+  if(!weak&&!ambiguous&&continuing&&everStrong>=.375&&!ambiguityHold&&(!good||abrupt||reconfirm||jumpHold)){
    PartMatch tp;double ts;bool both;
    var torso=FindTorso(f,best,alt,dt,out tp,out ts,out both);
    if(torso.Valid){
@@ -1389,7 +1389,7 @@ public class Controller {
    }
   }
   // Visible-patch bridge when chest/torso anchor is covered by hand+mic; intact parts + continuity + uniqueness only.
-  if(!weak&&!ambiguous&&continuing&&everStrong>=3&&!ambiguityHold&&(!good||abrupt||reconfirm||jumpHold)){
+  if(!weak&&!ambiguous&&continuing&&everStrong>=.375&&!ambiguityHold&&(!good||abrupt||reconfirm||jumpHold)){
    PartMatch vp;double vs;double rawBefore=best.Valid?best.Quality:0;
    var vis=FindVisible(f,best,alt,dt,out vp,out vs);
    if(vis.Valid){
@@ -1416,11 +1416,11 @@ public class Controller {
   if(weak){vx=.82*vx+.18*Clamp(dx/dt,-170,170);vy=.82*vy+.18*Clamp(dy/dt,-120,120);weakSpan+=Math.Max(.005,seconds);lastWeakMask=part.Mask;lastWeakTop=part.TopTwo;strongRun=0;stable=0;
    if(partialRecovered){double upperConf=.45*part.Head+.20*part.ColorHead+.20*part.Middle+.15*part.ColorMiddle;State="TRACKING";Score=Clamp(upperConf,.70,.92);Info="Mengikuti target pilihan; tubuh bawah terhalang, identitas atas terkonfirmasi.";weakSpan=0;}
    else{State="DEGRADED";Info="Cocok rendah; bagian tubuh dan arah gerak masih cocok.";}}
-  else{vx=.60*vx+.40*Clamp(dx/dt,-240,240);vy=.60*vy+.40*Clamp(dy/dt,-170,170);priorQuality=.82*priorQuality+.18*best.Quality;priorColor=.82*priorColor+.18*best.C;stable++;strongRun++;everStrong=Math.Min(100,everStrong+1);if(strongRun>=2){weakSpan=0;lastWeakMask=0;lastWeakTop=0;}State="TRACKING";}
+  else{vx=.60*vx+.40*Clamp(dx/dt,-240,240);vy=.60*vy+.40*Clamp(dy/dt,-170,170);priorQuality=.82*priorQuality+.18*best.Quality;priorColor=.82*priorColor+.18*best.C;stable+=dt;strongRun+=dt;everStrong=Math.Min(12.5,everStrong+dt);if(strongRun>=.25){weakSpan=0;lastWeakMask=0;lastWeakTop=0;}State="TRACKING";}
 
   Box=best.R;lost=0;relockCount=0;ambiguityHold=false;
   // Never learn from degraded or uncertain observations.
-  if(!weak&&!localMatch&&stable>=4&&best.A>.84&&best.Quality>.88&&best.C>.80&&(!alt.Valid||best.Quality-alt.Quality>.045)){adapt.Read(f,Box,.06);}
+  if(!weak&&!localMatch&&stable>=.5&&best.A>.84&&best.Quality>.88&&best.C>.80&&(!alt.Valid||best.Quality-alt.Quality>.045)){adapt.Read(f,Box,.06);}
   if(!weak)CaptureTorsoMotion(f,Box);
   FrameTarget(dt,weak,dx);
  }
@@ -1444,7 +1444,7 @@ public class Controller {
    z=Clamp(sizeZoom,1.1,2.0);
   }
   double m=.5/z,tx=Clamp((Box.X+.5*Box.Width)/w,m,1-m),ty=Clamp((Box.Y+.5*Box.Height)/h,m,1-m);
-  if(!weak && strongRun>=3 && Math.Abs(vx)>w*.045 && Math.Sign(vx)==Math.Sign(dx))
+  if(!weak && strongRun>=.375 && Math.Abs(vx)>w*.045 && Math.Sign(vx)==Math.Sign(dx))
       tx=Clamp(tx+Clamp(vx*.075/w,-.021,.021),m,1-m);
   tx=Clamp(tx,m,1-m);ty=Clamp(ty,m,1-m);
   Aim(new Window(tx,ty,z),weak?dt*.5:dt);

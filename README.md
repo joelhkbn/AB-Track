@@ -1,8 +1,14 @@
-# AB Track 0.8.11
+# AB Track 0.8.12
 
-> **Rilis publik 0.8.11.** Pembaruan ini menambahkan pilihan mode tracking **Khotbah** (bawaan, perilaku satu pembicara yang dipertahankan) dan **WL / grup** (opsional, khusus mengikuti WL yang dikunci manual), di atas mode gelap opsional 0.8.10. Seluruh QA yang tercantum di bawah lulus pada EXE final yang sama dengan SHA-256 `29a188c6068e29936950bec1dc1446ef492bada9719b18ad970c395fe41ae51f`. Pengujian memakai stimulus sintetis dan harness offline; **kamera OBS asli, footage jemaat asli, dan siaran live belum diuji**. Uji di gladi sebelum ibadah, cadangkan setelan, dan siapkan scene Wide Manual.
+> **Hotfix publik 0.8.12.** Batas analisis/capture dinaikkan dari 8 Hz ke **15 Hz** (adaptif terhadap beban; tidak ada antrean frame basi) dengan label **aktual Hz** terukur, pengukuran proses/usia/latensi, dan RPC OBS tetap satu-per-satu. Gate temporal tracking (strong/stable/relock/konfirmasi/recovery) kini memakai **dt waktu nyata** sehingga semantik 8 Hz lama dipertahankan pada 15 Hz. Kontrol framing 15/24/30 Hz, mode Khotbah/WL, tema, dan layout tidak diubah; opsi 24/30 Hz ditunda. Semua bukti tetap sintetis/offline; kamera OBS asli dan siaran live belum diuji. EXE final SHA-256 `ae8b5b757eab1db36bf1f24fba565eaa647faed68929a58bfc2793d138fb1a50`.
 
-Perubahan utama 0.8.11:
+## Hotfix 0.8.12
+
+- **Capture/analisis 15 Hz**: periode deteksi `1/15 s` menggantikan `.125 s`; timer UI 20 ms saat tidak ada gerak, deadline adaptif membuang interval terlewat (tidak mengejar burst), dan hanya satu screenshot RPC berjalan pada satu waktu. Label Setelan menampilkan `Analisis cap 15 Hz · aktual X.X Hz` dari sampel waktu nyata; nilai aktual dapat lebih rendah bila mesin/RPC lambat dan tidak diklaim sebagai FPS OBS.
+- **dt waktu nyata**: akumulasi `strongRun`, `stable`, `everStrong`, konfirmasi relock/recovery, dan update anchor blob memakai `dt`; pada 8 Hz perilaku baseline tetap identik (v1 367 baris dan v2b 455 baris, 0 diff pada 30 kolom inti). Pada 15 Hz batas waktu tetap ~2,40 dtk untuk HOLD→LOST dan konfirmasi identitas ~0,125 dtk, bukan 2 frame dipercepat.
+- **Tidak ada perubahan** pada kontrol framing 15/24/30 Hz, mode Khotbah/WL, tema, layout, atau gate identitas; opsi 24/30 Hz untuk analisis ditunda.
+
+Perubahan utama 0.8.11 (tetap ada di 0.8.12):
 - **Mode Khotbah (bawaan) dipertahankan.** Toggle **Mode WL / grup** di drawer **Setelan** mati secara bawaan; saat mati, aplikasi memakai perilaku satu pembicara seperti 0.8.10. Paritas baseline diverifikasi: trace v1 367 baris dan v2b 455 baris sama pada 30 kolom inti (0 diff), dan hitungan V3/V3b mode Khotbah sama dengan baseline 0.8.10 (155/384 dan 155/440 live).
 - **Mode WL / grup opsional.** Aktifkan toggle **Mode WL / grup** di **Setelan** untuk mengikuti WL yang dikunci manual. Pilihan disimpan sebagai `trackingMode` di setelan pengguna. Mengganti mode saat tracking aktif menaikkan epoch, membersihkan pilihan manual, menghentikan gerak, dan kembali ke PAUSED; tidak pernah menyambung OBS, mengunci otomatis, berpindah scene, atau memulai otomatis saat aplikasi dibuka.
 - **Pengaman identitas dan oklusi parsial bersama.** Konsensus bagian terlihat, mask foreground/torso-core, pemeriksaan kandidat kembar/rival, gerbang gerak adaptif, pencarian kontinuitas terbatas, dan penolakan kandidat pengganti/penyusup (pola warna/bagian tubuh tidak cocok) dipakai untuk mencegah salah orang saat baju mirip, tinggi mirip, persilangan, atau badan tertutup sebagian. Kandidat di luar batas plausibel ditolak; saat target tertutup hampir total, HOLD/LOST dan bingkai lebar diizinkan lalu pulih cepat ke WL yang sama setelah terlihat kembali. Tidak ada pembelajaran template saat bukti lemah/tertutup.
@@ -10,21 +16,20 @@ Perubahan utama 0.8.11:
 - **Outline target aktual putus-putus** di Preview: hijau LOCK/TRACKING, kuning DEGRADED, kuning kotak terakhir andal HOLD, tersembunyi LOST; berbeda dari bingkai tayang putih dan tidak pernah masuk output OBS.
 - **Label drawer Setelan** diringkas menjadi **Aplikasi & update**; seluruh kontrol operator tetap tersedia di tiga mode tampilan.
 
-Ringkasan QA final 0.8.11 (satu EXE final, SHA-256 `29a188c6068e29936950bec1dc1446ef492bada9719b18ad970c395fe41ae51f`):
+## QA hotfix 0.8.12 (EXE final, SHA-256 `ae8b5b757eab1db36bf1f24fba565eaa647faed68929a58bfc2793d138fb1a50`)
 
-| Pemeriksaan | Hasil |
+| Pemeriksaan 0.8.12 | Hasil |
 |---|---|
-| `Build.cmd test` (UiChecks 157, DemoChecks 10, WorshipChecks 79, RecoveryChecks 29, UpdateChecks 154, SizeChecks 32, TierChecks 1458) | **1970 PASS, 0 FAIL** |
+| `Build.cmd test` pada EXE final | **1970 PASS, 0 FAIL** (UiChecks 157, DemoChecks 10, WorshipChecks 79, RecoveryChecks 29, UpdateChecks 154, SizeChecks 32, TierChecks 1458) |
 | `--self-test` / `--quality` | 51 checks; 13 skenario sintetis **wrong=0** |
-| Negative/safety harness (16 skenario per mode, termasuk replace_similar, partial_replace, custom_negative_rival) | **PASS 16/16** Khotbah dan WL/grup |
-| V3 continuous WL/grup | **378/384 live**, 0 wrong closer/person, 0 premature visible down, 3 frame oklusi total dengan pemulihan 0,125 dtk |
-| V3b continuous WL/grup | **433/440 live**, 0 wrong, 0 premature visible down, 7 frame oklusi total dengan pemulihan 0,125 dtk |
-| Independent fresh-lock zigzag V3b A408 / B984 / V3 A408 | **56/56 live** masing-masing, 0 wrong |
-| V4 lighting/outdoor/indoor (6 scene, 18 skenario) | **480/480 live**, 0 wrong, 480/480 kotak di dalam crop putus-putus, 4/4 blok oklusi pulih, zigzag 152/152 live |
-| v1 / v2b mode Khotbah vs baseline 0.8.10 | 367 / 455 baris, **0 diff** pada 30 kolom inti |
-| UI feature checks (toggle tema/mode, persistensi, pause manual, outline putus-putus terang/gelap, 3 tier, tanpa OBS/auto-lock) | **55 PASS, 0 FAIL** |
+| Smoke cadence 15 Hz (Demo offline sintetis 3,2 dtk, frame berbeda) | **cap 15,0 Hz; aktual capture/analysis 15,05 Hz; 48 frame berbeda**; proses 13,3 ms; latensi 14,0 ms; label `Analisis cap 15 Hz · aktual 15.0 Hz` |
+| Smoke gate temporal 15 Hz | HOLD→LOST **2,40 dtk**; konfirmasi relock pada sampel ke-3 (~0,125 dtk), bukan 2 frame dipercepat |
+| Paritas Khotbah 8 Hz v1 / v2b | 367 / 455 baris, **0 diff** pada 30 kolom inti vs baseline 0.8.10 |
+| UI/tema/mode/layout | Termasuk dalam `Build.cmd test` (UiChecks, TierChecks, RecoveryChecks); kontrol framing 15/24/30 Hz tidak diubah |
 
-Detail trace, CSV, ringkasan, laporan, dan video overlay ada di `D:\Codex\Outputs\OBS-CunTrack\0.8.11\`. Laporan gabungan: `0.8.11-REPORT.md` (overall **PASS** untuk mode utama WL/grup, negative/safety PASS, paritas Khotbah PASS). Mode Khotbah pada skenario WL tetap menunjukkan gate WL FAIL seperti perilaku baseline 0.8.10; itu memang perilaku lama yang sengaja dipertahankan, bukan regresi. Semua hasil ini sintetis dan bukan bukti performa kamera asli.
+**Belum dijalankan ulang pada 0.8.12:** matriks WL lengkap V3/V3b/V4/zigzag dan pengukuran kamera OBS asli/live; bukti tersebut tetap milik rilis 0.8.11 di folder `0.8.11` dan hanya sintetis. Jalur screenshot OBS pada 15 Hz belum diukur live; label aktual Hz akan menunjukkan angka lebih rendah bila RPC/mesin tidak sanggup. Opsi analisis 24/30 Hz ditunda.
+
+Referensi QA rilis 0.8.11 (tidak dijalankan ulang untuk hotfix ini): Build.cmd test 1970 PASS/0 FAIL; negative/safety 16/16 kedua mode; V3 378/384 live; V3b 433/440 live; zigzag 56/56 live; V4 480/480 live; UI feature checks 55 PASS. Detail di `D:\Codex\Outputs\OBS-CunTrack\0.8.11\`.
 
 Kalau WL jalan dari ujung ke ujung panggung, aktifkan **Mode WL / grup**, pilih orangnya sekali, lalu biarkan AB Track menggeser bingkai di OBS. Kamu tetap pegang kendali atas pergantian scene.
 
@@ -34,7 +39,7 @@ Kalau WL jalan dari ujung ke ujung panggung, aktifkan **Mode WL / grup**, pilih 
 
 ## Coba dulu tanpa OBS
 
-1. Ekstrak paket portabel dan buka **AB-Track-0.8.11.exe**. Aplikasi langsung masuk **Demo offline** di layar utama operator. Buka **Setelan** untuk mencoba toggle **Mode gelap** (default Light) dan **Mode WL / grup** (default Khotbah).
+1. Ekstrak paket portabel dan buka **AB-Track-0.8.12.exe**. Aplikasi langsung masuk **Demo offline** di layar utama operator. Buka **Setelan** untuk mencoba toggle **Mode gelap** (default Light) dan **Mode WL / grup** (default Khotbah).
 2. Tunggu figur hijau agak jauh dari figur ungu. Tarik kotak rapat dari kepala sampai dada, termasuk selempangnya. Klik **Kunci pilihan**.
 3. Perhatikan garis putih putus-putus: itu batas gambar yang akan tayang. Outline target aktual di Preview digambar putus-putus berwarna hijau (LOCK/TRACKING) atau kuning (DEGRADED/HOLD); saat LOST outline disembunyikan. Outline ini hanya penanda Preview, tidak ikut ke output OBS. Geser **Zoom** kalau badan terlalu banyak terpotong. Coba 1,30× kalau mau mimbar ikut masuk.
 4. Biarkan figur hijau lewat di belakang mimbar. Saat dia hilang, lihat pil status di Preview (Dasar) atau baris status di bawah Preview (Lanjutan/Ahli). Ketika dia kembali, angka **1/2** berarti aplikasi sudah melihat satu kandidat dan menunggu satu gambar lagi sebelum mengikuti.
@@ -121,15 +126,15 @@ Build.cmd
 Build.cmd test
 ```
 
-Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak di terminal, biasanya `bin` atau `D:\Codex\Build\OBS-CunTrack\0.8.11\Release\AnyCPU`. Paket portabel berisi EXE, `Mulai-AB-Track.cmd` dan `Baca-Dulu.txt`.
+Tutup dulu EXE hasil build sebelum kompilasi ulang. Lokasi keluarannya tercetak di terminal, biasanya `bin` atau `D:\Codex\Build\OBS-CunTrack\0.8.12\Release\AnyCPU`. Paket portabel berisi EXE, `Mulai-AB-Track.cmd` dan `Baca-Dulu.txt`.
 
 Tes memakai gambar sintetis, WebSocket simulasi, server HTTP loopback, dan registry uji di bawah `HKCU\Software\AB-Track-QA` (tidak menyentuh startup asli). `RecoveryChecks` menjalankan loop Demo dari EXE pada interval simulasi 125 ms. Di tick 235 WL hilang. Di tick 250 pola awal cocok lagi. Di tick 251 aplikasi kembali mengikuti. Status sebelum konfirmasi tergantung lama kehilangan dan nilai Tahan.
 
-Suite final 0.8.11 pada EXE final: `UiChecks` 157, `DemoChecks` 10, `WorshipChecks` 79, `RecoveryChecks` 29, `UpdateChecks` 154, `SizeChecks` 32, `TierChecks` 1458, self-test 51 — total **1970 PASS, 0 FAIL**; `--quality` 13 skenario sintetis **wrong=0**. `TierChecks` mencakup 3 mode, persistensi/migrasi `uiTier`, keyboard, tab order, reparenting toggle ukuran, Rincian lanjutan, kontinuitas target/OBS, dan layout 500×580 sampai 1366×768. `UpdateChecks` mencakup auto-start uji, parsing rilis/digest, unduhan SHA-256, cancel/offline, ZIP berbahaya (path traversal, entri tambahan, symlink, versi salah, perintah jaringan), pemasang sukses/rollback, transport HTTP loopback, alur UI manual/otomatis, konfirmasi, dan blokir saat tracking. `SizeChecks` mencakup menjauh/mendekat, jitter, clamp zoom/batas frame, HOLD/LOST, ambigu, override manual, dan konsistensi transform.
+Suite final 0.8.12 pada EXE final: `Build.cmd test` total **1970 PASS, 0 FAIL** (UiChecks 157, DemoChecks 10, WorshipChecks 79, RecoveryChecks 29, UpdateChecks 154, SizeChecks 32, TierChecks 1458); `--quality` 13 skenario sintetis **wrong=0**.
 
-QA tambahan 0.8.11 di luar `Build.cmd`: negative/safety harness 16/16 PASS untuk kedua mode; V3 378/384 live, V3b 433/440 live, fresh-lock zigzag 56/56 live, V4 480/480 live (0 wrong, 480/480 di dalam crop, 4/4 oklusi pulih), v1/v2b paritas 0 diff, dan UI feature checks 55 PASS. Detail trace/CSV/laporan/overlay ada di `D:\Codex\Outputs\OBS-CunTrack\0.8.11\`.
+QA tambahan hotfix 0.8.12 di luar `Build.cmd`: smoke cadence 15 Hz (Demo offline) dan smoke temporal 15 Hz, serta paritas v1/v2b 0 diff; detail di `D:\Codex\Outputs\OBS-CunTrack\0.8.12\`. Matriks WL/V3/V4 lengkap tidak dijalankan ulang pada hotfix ini.
 
-Batas pengujian: semua bukti 0.8.11 memakai stimulus prosedural sintetis 320×180@8 fps offline, bukan footage asli atau kamera OBS live; belum diuji dengan kamera OBS asli, siaran live, atau laptop pengguna nyata. Auto-update diuji dengan fixture dan loopback (bukan mengunduh rilis produksi sungguhan), serta pemasangan diuji di folder sementara. Uji gladi dengan singer berseragam dan pencahayaan asli tetap perlu. Tampilan identik tunggal masih bisa tertukar. Siapkan Wide Manual.
+Batas pengujian: bukti 0.8.12 memakai stimulus sintetis dan Demo offline (bukan footage asli atau kamera OBS live); kamera OBS asli, siaran live, dan laptop pengguna nyata belum diuji. Jalur screenshot OBS 15 Hz belum diukur live; label aktual Hz melaporkan hasil terukur, bukan FPS OBS. Auto-update diuji dengan fixture dan loopback (bukan mengunduh rilis produksi sungguhan), serta pemasangan diuji di folder sementara. Uji gladi dengan singer berseragam dan pencahayaan asli tetap perlu. Tampilan identik tunggal masih bisa tertukar. Siapkan Wide Manual.
 
 Untuk kunci ulang, jalur kuat biasa memakai ambang Q dan A minimal 0,86, C minimal 0,84 dan TopTwo minimal 0,88. Ketiga bagian harus kuat, dengan pengecualian sempit untuk bagian bawah yang tertutup mimbar saat kepala dan baju atas masih sangat cocok. Jalur visible-part hanya dipakai bila konsensus bagian terlihat kuat, tidak ada rival mirip, dan dua frame berikutnya konsisten. Baju polos tanpa tekstur dinilai dari warna. Kandidat lain baru dianggap kembar kalau selisih Q paling banyak 0,028, A paling banyak 0,045, Q di atas 0,69, dan tubuhnya juga cocok; kalau begitu operator harus memilih ulang. Semua tes ini tetap perlu dilengkapi gladi kamera asli.
 

@@ -389,7 +389,7 @@ public sealed partial class AppForm {
         optSub=Caption("optSub","Aplikasi & update",11,false);
         holdLabel=Caption("holdLabel","Tahan (dtk)",12,true);
         detailLabel=Caption("detailLabel","Detail tracking",12,true);
-        optInfo=Caption("optInfo","Analisis maks. 8 Hz · frame tetap",10,false);
+        optInfo=Caption("optInfo","Analisis cap 15 Hz · frame tetap",10,false);
         autoStart=ButtonFor("autoStart","Mulai otomatis",null,false,"");
         autoUpdate=ButtonFor("autoUpdate","Pembaruan otomatis",null,false,"");
         themeToggle=ButtonFor("themeToggle","Mode gelap",null,false,"");
